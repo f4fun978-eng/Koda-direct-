@@ -3,6 +3,7 @@ import type {
   CategoryId,
   CheckoutInput,
   OrderRecord,
+  PopularityFilter,
   Product,
   SortOption,
   StoreBackdropStyle,
@@ -217,6 +218,36 @@ export function getCatalogPriceBounds(products: Product[]): { min: number; max: 
   };
 }
 
+const CATEGORY_SEARCH_LABELS: Record<CategoryId, string> = {
+  'health-personal-care': 'health personal care hygiene self-care',
+  'food-beverages': 'food beverages drink pantry coffee snacks',
+  'home-kitchen': 'home kitchen cookware storage',
+  'beauty-grooming': 'beauty grooming serum cosmetics skincare',
+  'baby-kids': 'baby kids toddler feeding nutrition',
+  'stationery-office': 'stationery office notebook pen desk',
+  'electronic-accessories': 'electronic accessories tech gear charger cable power bank',
+  'fashion-accessories': 'fashion accessories apparel sunglasses watch leather',
+  'sports-fitness': 'sports fitness yoga gym mat bottle dumbbell',
+  'pet-care': 'pet care dog cat kibble bowl',
+};
+
+export function matchesPopularityFilter(
+  product: Product,
+  popularityFilter: PopularityFilter = 'all'
+): boolean {
+  switch (popularityFilter) {
+    case 'trending':
+      return Boolean(product.featured) || (product.popularity ?? 0) >= 750;
+    case 'featured':
+      return Boolean(product.featured);
+    case 'deals':
+      return calculateDiscount(product.originalPrice, product.price).hasDiscount;
+    case 'all':
+    default:
+      return true;
+  }
+}
+
 export function filterAndSortProducts(
   products: Product[],
   options: {
@@ -228,26 +259,32 @@ export function filterAndSortProducts(
     inStockOnly?: boolean;
     includeInactive?: boolean;
     onlyIds?: string[];
+    popularityFilter?: PopularityFilter;
   }
 ): Product[] {
   const normalizedQuery = options.searchQuery.trim().toLowerCase();
   const hasMin = typeof options.minPrice === 'number' && Number.isFinite(options.minPrice);
   const hasMax = typeof options.maxPrice === 'number' && Number.isFinite(options.maxPrice);
   const idFilter = options.onlyIds ? new Set(options.onlyIds) : null;
+  const popFilter = options.popularityFilter ?? 'all';
 
   const filtered = products.filter((product) => {
     if (!options.includeInactive && !product.isActive) return false;
     if (idFilter && !idFilter.has(product.id)) return false;
     if (options.categoryId !== 'all' && product.categoryId !== options.categoryId) return false;
+    if (!matchesPopularityFilter(product, popFilter)) return false;
     if (options.inStockOnly && product.stock <= 0) return false;
     if (hasMin && product.price < (options.minPrice as number)) return false;
     if (hasMax && product.price > (options.maxPrice as number)) return false;
     if (!normalizedQuery) return true;
+    const deptTerms = CATEGORY_SEARCH_LABELS[product.categoryId] || product.categoryId;
     return (
       product.name.toLowerCase().includes(normalizedQuery) ||
       product.description.toLowerCase().includes(normalizedQuery) ||
       product.sku.toLowerCase().includes(normalizedQuery) ||
-      product.unitLabel.toLowerCase().includes(normalizedQuery)
+      product.unitLabel.toLowerCase().includes(normalizedQuery) ||
+      product.packOptions.some((opt) => opt.toLowerCase().includes(normalizedQuery)) ||
+      deptTerms.includes(normalizedQuery)
     );
   });
 

@@ -133,3 +133,4 @@ export interface StoreSettings {
 
 export type StoreView = 'storefront' | 'catalog' | 'product' | 'orders' | 'seller';
 export type SortOption = 'featured' | 'popular' | 'price-asc' | 'price-desc' | 'name-asc';
+export type PopularityFilter = 'all' | 'trending' | 'featured' | 'deals';

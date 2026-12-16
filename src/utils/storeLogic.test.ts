@@ -697,5 +697,61 @@ test('free commerce toolkit: PIN code estimator, WhatsApp share, XSS-safe invoic
   assert.equal(wishFiltered[0].id, 'kd-hpc-01');
 });
 
+test('dynamic catalog popularity filter, category/pack search, and 10-category sample catalog work reliably', async () => {
+  const { SAMPLE_CATALOG_PRODUCTS } = await import('../data/catalog');
+  const { matchesPopularityFilter } = await import('./storeLogic');
+
+  assert.equal(SAMPLE_CATALOG_PRODUCTS.length, 10);
+  const deptIds = new Set(SAMPLE_CATALOG_PRODUCTS.map((p) => p.categoryId));
+  assert.equal(deptIds.size, 10);
+
+  // Popularity tiers
+  const trending = filterAndSortProducts(SAMPLE_CATALOG_PRODUCTS, {
+    categoryId: 'all',
+    searchQuery: '',
+    sortBy: 'popular',
+    popularityFilter: 'trending',
+  });
+  assert.ok(trending.length >= 6);
+  assert.ok(trending.every((p) => matchesPopularityFilter(p, 'trending')));
+  // Top popularity item (GaN Charger = 960) comes first
+  assert.equal(trending[0].id, 'kd-elc-01');
+
+  const featuredOnly = filterAndSortProducts(SAMPLE_CATALOG_PRODUCTS, {
+    categoryId: 'all',
+    searchQuery: '',
+    sortBy: 'featured',
+    popularityFilter: 'featured',
+  });
+  assert.ok(featuredOnly.length >= 4);
+  assert.ok(featuredOnly.every((p) => Boolean(p.featured)));
+
+  const dealsOnly = filterAndSortProducts(SAMPLE_CATALOG_PRODUCTS, {
+    categoryId: 'all',
+    searchQuery: '',
+    sortBy: 'price-asc',
+    popularityFilter: 'deals',
+  });
+  assert.equal(dealsOnly.length, 9);
+
+  // Category & pack option search matching
+  const kibbleByPack = filterAndSortProducts(SAMPLE_CATALOG_PRODUCTS, {
+    categoryId: 'all',
+    searchQuery: '10 kg',
+    sortBy: 'popular',
+  });
+  assert.equal(kibbleByPack.length, 1);
+  assert.equal(kibbleByPack[0].id, 'kd-pet-01');
+
+  const pantryByDeptTerm = filterAndSortProducts(SAMPLE_CATALOG_PRODUCTS, {
+    categoryId: 'all',
+    searchQuery: 'beverages',
+    sortBy: 'popular',
+  });
+  assert.equal(pantryByDeptTerm.length, 1);
+  assert.equal(pantryByDeptTerm[0].categoryId, 'food-beverages');
+});
+
+
 
 

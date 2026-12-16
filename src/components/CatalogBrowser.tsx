@@ -1,8 +1,31 @@
 import { useState } from 'react';
-import { Check, Heart, Minus, Plus, RotateCcw, Search, SlidersHorizontal, Trash2, X, Zap } from 'lucide-react';
+import {
+  Check,
+  Flame,
+  Heart,
+  Minus,
+  Plus,
+  RotateCcw,
+  Search,
+  SlidersHorizontal,
+  Sparkles,
+  Trash2,
+  X,
+  Zap,
+} from 'lucide-react';
 import { DEPARTMENTS, getDepartmentById } from '../data/catalog';
-import type { CartItem, CategoryId, Product, SortOption } from '../types/store';
-import { calculateDiscount, formatInr } from '../utils/storeLogic';
+import type {
+  CartItem,
+  CategoryId,
+  PopularityFilter,
+  Product,
+  SortOption,
+} from '../types/store';
+import {
+  calculateDiscount,
+  formatInr,
+  matchesPopularityFilter,
+} from '../utils/storeLogic';
 import { ProductVisual } from './ProductVisual';
 
 const PRICE_PRESETS: { label: string; min?: number; max?: number }[] = [
@@ -13,6 +36,13 @@ const PRICE_PRESETS: { label: string; min?: number; max?: number }[] = [
   { label: '₹2,000+', min: 2000 },
 ];
 
+const POPULARITY_OPTIONS: { id: PopularityFilter; label: string }[] = [
+  { id: 'all', label: 'All Items' },
+  { id: 'trending', label: 'Trending & Popular' },
+  { id: 'featured', label: 'Featured Picks' },
+  { id: 'deals', label: 'Special Deals' },
+];
+
 interface CatalogBrowserProps {
   products: Product[];
   filteredProducts: Product[];
@@ -21,6 +51,7 @@ interface CatalogBrowserProps {
   selectedCategory: CategoryId | 'all';
   searchQuery: string;
   sortBy: SortOption;
+  popularityFilter?: PopularityFilter;
   minPrice?: number;
   maxPrice?: number;
   priceBounds: { min: number; max: number };
@@ -34,6 +65,7 @@ interface CatalogBrowserProps {
   onSelectCategory: (category: CategoryId | 'all') => void;
   onSearchChange: (q: string) => void;
   onSortChange: (sort: SortOption) => void;
+  onPopularityFilterChange?: (filter: PopularityFilter) => void;
   onPriceRangeChange: (min?: number, max?: number) => void;
   onInStockChange: (value: boolean) => void;
   onToggleSavedOnly?: (value: boolean) => void;
@@ -47,6 +79,7 @@ interface CatalogBrowserProps {
   onShowAll: () => void;
   onQuickAddProduct?: (cat: CategoryId) => void;
   onDeleteProduct?: (product: Product) => Promise<void>;
+  onLoadSampleCatalog?: () => void;
 }
 
 export function CatalogBrowser({
@@ -57,6 +90,7 @@ export function CatalogBrowser({
   selectedCategory,
   searchQuery,
   sortBy,
+  popularityFilter = 'all',
   minPrice,
   maxPrice,
   priceBounds,
@@ -70,6 +104,7 @@ export function CatalogBrowser({
   onSelectCategory,
   onSearchChange,
   onSortChange,
+  onPopularityFilterChange,
   onPriceRangeChange,
   onInStockChange,
   onToggleSavedOnly,
@@ -83,20 +118,24 @@ export function CatalogBrowser({
   onShowAll,
   onQuickAddProduct,
   onDeleteProduct,
+  onLoadSampleCatalog,
 }: CatalogBrowserProps) {
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
+
   const effectiveMax = maxPrice ?? priceBounds.max;
   const effectiveMin = minPrice ?? priceBounds.min;
   const wishlistSet = new Set(wishlistIds);
   const savedActiveCount = products.filter((p) => p.isActive && wishlistSet.has(p.id)).length;
-  const hasActiveFilters =
-    selectedCategory !== 'all' ||
-    searchQuery.trim().length > 0 ||
-    minPrice !== undefined ||
-    maxPrice !== undefined ||
-    inStockOnly ||
-    savedOnly;
+  const activeFilterCount =
+    (selectedCategory !== 'all' ? 1 : 0) +
+    (popularityFilter !== 'all' ? 1 : 0) +
+    (searchQuery.trim().length > 0 ? 1 : 0) +
+    (minPrice !== undefined || maxPrice !== undefined ? 1 : 0) +
+    (inStockOnly ? 1 : 0) +
+    (savedOnly ? 1 : 0);
+  const hasActiveFilters = activeFilterCount > 0;
 
   const isPresetActive = (preset: { min?: number; max?: number }) => {
     if (preset.min === undefined && preset.max === undefined) {
@@ -105,11 +144,16 @@ export function CatalogBrowser({
     return minPrice === preset.min && maxPrice === preset.max;
   };
 
-  const activeProductsCount = products.filter((p) => p.isActive).length;
+  const activeProducts = products.filter((p) => p.isActive);
+  const activeProductsCount = activeProducts.length;
   const countForDepartment = (deptId: CategoryId) =>
-    products.filter((p) => p.isActive && p.categoryId === deptId).length;
+    activeProducts.filter((p) => p.categoryId === deptId).length;
+  const countForPopularity = (popId: PopularityFilter) =>
+    activeProducts.filter((p) => matchesPopularityFilter(p, popId)).length;
 
   const activeDept = selectedCategory === 'all' ? null : getDepartmentById(selectedCategory);
+  const activePopularityLabel =
+    POPULARITY_OPTIONS.find((opt) => opt.id === popularityFilter)?.label ?? 'All Items';
 
   return (
     <div className={standalone ? 'mx-auto max-w-[1280px] px-4 py-8 sm:px-6 sm:py-10' : ''}>
@@ -136,15 +180,16 @@ export function CatalogBrowser({
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
-          <div className="relative flex-1 sm:flex-none">
+          <div className="relative w-full sm:w-auto sm:flex-none">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#615850] dark:text-[#9E9489]" />
             <input
               type="search"
+              data-testid="catalog-search-input"
               aria-label="Search products"
               value={searchQuery}
               onChange={(e) => onSearchChange(e.target.value)}
-              placeholder="Search products or SKU..."
-              className="h-10 w-full rounded-xl border border-[#CEC5B6] bg-[#FFFEFA] pl-9 pr-8 text-sm text-[#181411] placeholder:text-[#8A8075] focus:border-[#181411] focus:outline-none sm:w-64 dark:border-[#3A352F] dark:bg-[#1B1916] dark:text-[#F4EFE6] dark:placeholder:text-[#7E756B] dark:focus:border-[#E06852]"
+              placeholder="Search items, category or SKU..."
+              className="h-10 w-full rounded-xl border border-[#CEC5B6] bg-[#FFFEFA] pl-9 pr-8 text-sm text-[#181411] placeholder:text-[#8A8075] focus:border-[#181411] focus:outline-none sm:w-72 dark:border-[#3A352F] dark:bg-[#1B1916] dark:text-[#F4EFE6] dark:placeholder:text-[#7E756B] dark:focus:border-[#E06852]"
             />
             {searchQuery && (
               <button
@@ -177,6 +222,7 @@ export function CatalogBrowser({
 
           <select
             aria-label="Sort products"
+            data-testid="catalog-sort-select"
             value={sortBy}
             onChange={(e) => onSortChange(e.target.value as SortOption)}
             className="h-10 rounded-xl border border-[#CEC5B6] bg-[#FFFEFA] px-3 text-sm text-[#181411] focus:border-[#181411] focus:outline-none dark:border-[#3A352F] dark:bg-[#1B1916] dark:text-[#F4EFE6] dark:focus:border-[#E06852]"
@@ -190,12 +236,98 @@ export function CatalogBrowser({
         </div>
       </div>
 
+      {/* Compact Mobile Toolbar + Quick Category Strip (Standalone < lg) */}
+      {standalone && (
+        <div className="mt-5 space-y-2.5 lg:hidden">
+          <div className="flex items-center justify-between gap-2">
+            <button
+              type="button"
+              data-testid="mobile-filters-toggle"
+              aria-expanded={mobileFiltersOpen}
+              onClick={() => setMobileFiltersOpen((open) => !open)}
+              className="inline-flex h-10 items-center gap-2 rounded-xl border border-[#CEC5B6] bg-[#FFFEFA] px-3.5 text-xs font-semibold text-[#181411] transition-colors hover:border-[#181411] dark:border-[#3A352F] dark:bg-[#1B1916] dark:text-[#F4EFE6]"
+            >
+              <SlidersHorizontal className="h-3.5 w-3.5 text-[var(--brand-primary)]" />
+              <span>{mobileFiltersOpen ? 'Hide Filters' : 'Filters'}</span>
+              {activeFilterCount > 0 && (
+                <span className="inline-flex h-5 min-w-[20px] items-center justify-center rounded-md bg-[#181411] px-1.5 font-mono text-[11px] font-bold text-white dark:bg-[#F4EFE6] dark:text-[#181411]">
+                  {activeFilterCount}
+                </span>
+              )}
+            </button>
+
+            {onPopularityFilterChange && (
+              <div className="flex items-center gap-1.5 overflow-x-auto">
+                {POPULARITY_OPTIONS.slice(1).map((opt) => {
+                  const active = popularityFilter === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => onPopularityFilterChange(active ? 'all' : opt.id)}
+                      className={`shrink-0 rounded-xl border px-3 py-2 text-xs font-semibold whitespace-nowrap transition-colors ${
+                        active
+                          ? 'border-[var(--brand-primary)] bg-[var(--brand-primary)] text-white'
+                          : 'border-[#CEC5B6] bg-[#FFFEFA] text-[#46403B] dark:border-[#3A352F] dark:bg-[#1B1916] dark:text-[#BEB5AA]'
+                      }`}
+                    >
+                      {opt.id === 'trending' ? 'Trending' : opt.id === 'featured' ? 'Featured' : 'Deals'}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          <div
+            className="flex items-center gap-1.5 overflow-x-auto pb-1"
+            role="tablist"
+            aria-label="Quick category filter"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={selectedCategory === 'all'}
+              onClick={() => onSelectCategory('all')}
+              className={`shrink-0 rounded-xl px-3 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors ${
+                selectedCategory === 'all'
+                  ? 'bg-[#181411] text-white dark:bg-[#F4EFE6] dark:text-[#181411]'
+                  : 'bg-[#EAE2D6] text-[#46403B] dark:bg-[#23201C] dark:text-[#BEB5AA]'
+              }`}
+            >
+              All ({activeProductsCount})
+            </button>
+            {DEPARTMENTS.map((dept) => {
+              const active = selectedCategory === dept.id;
+              return (
+                <button
+                  key={dept.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => onSelectCategory(dept.id)}
+                  className={`shrink-0 rounded-xl px-3 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors ${
+                    active
+                      ? 'bg-[#181411] text-white dark:bg-[#F4EFE6] dark:text-[#181411]'
+                      : 'bg-[#EAE2D6] text-[#46403B] dark:bg-[#23201C] dark:text-[#BEB5AA]'
+                  }`}
+                >
+                  {dept.index}. {dept.shortName}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       {/* Main Content Layout */}
-      <div className={standalone ? 'mt-7 grid grid-cols-1 gap-7 lg:grid-cols-12' : 'mt-6'}>
+      <div className={standalone ? 'mt-5 lg:mt-7 grid grid-cols-1 gap-7 lg:grid-cols-12' : 'mt-6'}>
         {standalone ? (
           <aside
             aria-label="Catalog filters"
-            className="space-y-6 rounded-2xl border border-[#DDD6CA] bg-[#FFFEFA]/95 p-5 lg:col-span-3 lg:self-start dark:border-[#2F2B26] dark:bg-[#191714]/95"
+            className={`${
+              mobileFiltersOpen ? 'block' : 'hidden lg:block'
+            } space-y-6 rounded-2xl border border-[#DDD6CA] bg-[#FFFEFA]/95 p-5 lg:col-span-3 lg:self-start dark:border-[#2F2B26] dark:bg-[#191714]/95`}
           >
             <div className="flex items-center justify-between border-b border-[#EAE2D6] pb-3 dark:border-[#2C2823]">
               <div className="flex items-center gap-2 text-sm font-semibold text-[#181411] dark:text-[#F4EFE6]">
@@ -374,6 +506,47 @@ export function CatalogBrowser({
               </div>
             </div>
 
+            {/* Popularity & Spotlight Filter */}
+            {onPopularityFilterChange && (
+              <div
+                className="border-t border-[#EAE2D6] pt-5 dark:border-[#2C2823]"
+                data-testid="catalog-popularity-filters"
+              >
+                <h2 className="text-xs font-semibold uppercase tracking-wider text-[#615850] dark:text-[#9E9489]">
+                  Popularity
+                </h2>
+                <div className="mt-2.5 flex flex-col gap-1" role="radiogroup" aria-label="Filter by popularity">
+                  {POPULARITY_OPTIONS.map((option) => {
+                    const active = popularityFilter === option.id;
+                    return (
+                      <button
+                        key={option.id}
+                        type="button"
+                        role="radio"
+                        aria-checked={active}
+                        data-testid={`popularity-filter-${option.id}`}
+                        onClick={() => onPopularityFilterChange(option.id)}
+                        className={`flex items-center justify-between rounded-xl px-3 py-2 text-left text-xs font-medium transition-colors ${
+                          active
+                            ? 'bg-[#181411] text-white dark:bg-[#F4EFE6] dark:text-[#181411]'
+                            : 'text-[#46403B] hover:bg-[#F5F1E9] hover:text-[#181411] dark:text-[#BEB5AA] dark:hover:bg-[#24201C] dark:hover:text-[#F4EFE6]'
+                        }`}
+                      >
+                        <span className="inline-flex items-center gap-1.5">
+                          {option.id === 'trending' && <Flame className="h-3.5 w-3.5 text-[#C2412D] dark:text-[#E06852]" />}
+                          {option.id === 'featured' && <Sparkles className="h-3.5 w-3.5 text-[#2F4F44] dark:text-[#7BB8A2]" />}
+                          <span>{option.label}</span>
+                        </span>
+                        <span className="font-mono text-[11px] tabular-nums opacity-75">
+                          {countForPopularity(option.id)}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
             {/* Availability Toggle */}
             <div className="border-t border-[#EAE2D6] pt-4 dark:border-[#2C2823]">
               <label className="flex cursor-pointer items-center justify-between text-xs font-medium text-[#181411] dark:text-[#F4EFE6]">
@@ -388,11 +561,12 @@ export function CatalogBrowser({
             </div>
           </aside>
         ) : (
-          <div
-            className="flex items-center gap-1.5 overflow-x-auto pb-2"
-            role="tablist"
-            aria-label="Filter catalog by category"
-          >
+          <div className="space-y-2.5">
+            <div
+              className="flex items-center gap-1.5 overflow-x-auto pb-1"
+              role="tablist"
+              aria-label="Filter catalog by category"
+            >
             <button
               type="button"
               role="tab"
@@ -425,15 +599,121 @@ export function CatalogBrowser({
                 </button>
               );
             })}
+            </div>
+
+            {onPopularityFilterChange && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                {POPULARITY_OPTIONS.map((opt) => {
+                  const active = popularityFilter === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => onPopularityFilterChange(opt.id)}
+                      className={`rounded-lg px-2.5 py-1 text-xs font-medium transition-colors ${
+                        active
+                          ? 'bg-[var(--brand-primary)] text-white'
+                          : 'bg-[#F3EEE4] text-[#46403B] hover:bg-[#E7DFD2] dark:bg-[#211E1A] dark:text-[#BEB5AA]'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
         )}
 
         {/* Product Results Column */}
         <div className={standalone ? 'lg:col-span-9' : ''}>
+          {/* Active Filter Chips Bar */}
+          {hasActiveFilters && (
+            <div
+              data-testid="active-filter-chips"
+              className="mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-[#E5DDD0] bg-[#FAF7F1] px-3 py-2 text-xs dark:border-[#2D2924] dark:bg-[#171512]"
+            >
+              <span className="font-semibold text-[#615850] dark:text-[#9E9489]">Active:</span>
+              {activeDept && (
+                <button
+                  type="button"
+                  onClick={() => onSelectCategory('all')}
+                  className="inline-flex items-center gap-1 rounded-lg border border-[#D4CCC0] bg-white px-2.5 py-1 font-medium text-[#181411] hover:border-[#C2412D] dark:border-[#3A352F] dark:bg-[#221F1B] dark:text-[#F4EFE6]"
+                >
+                  <span>Category: {activeDept.shortName}</span>
+                  <X className="h-3 w-3 opacity-70" />
+                </button>
+              )}
+              {popularityFilter !== 'all' && onPopularityFilterChange && (
+                <button
+                  type="button"
+                  onClick={() => onPopularityFilterChange('all')}
+                  className="inline-flex items-center gap-1 rounded-lg border border-[#D4CCC0] bg-white px-2.5 py-1 font-medium text-[#181411] hover:border-[#C2412D] dark:border-[#3A352F] dark:bg-[#221F1B] dark:text-[#F4EFE6]"
+                >
+                  <span>{activePopularityLabel}</span>
+                  <X className="h-3 w-3 opacity-70" />
+                </button>
+              )}
+              {(minPrice !== undefined || maxPrice !== undefined) && (
+                <button
+                  type="button"
+                  onClick={() => onPriceRangeChange(undefined, undefined)}
+                  className="inline-flex items-center gap-1 rounded-lg border border-[#D4CCC0] bg-white px-2.5 py-1 font-mono font-medium text-[#181411] hover:border-[#C2412D] dark:border-[#3A352F] dark:bg-[#221F1B] dark:text-[#F4EFE6]"
+                >
+                  <span>
+                    {formatInr(effectiveMin)} – {formatInr(effectiveMax)}
+                  </span>
+                  <X className="h-3 w-3 opacity-70" />
+                </button>
+              )}
+              {searchQuery.trim() && (
+                <button
+                  type="button"
+                  onClick={() => onSearchChange('')}
+                  className="inline-flex items-center gap-1 rounded-lg border border-[#D4CCC0] bg-white px-2.5 py-1 font-medium text-[#181411] hover:border-[#C2412D] dark:border-[#3A352F] dark:bg-[#221F1B] dark:text-[#F4EFE6]"
+                >
+                  <span>“{searchQuery.trim()}”</span>
+                  <X className="h-3 w-3 opacity-70" />
+                </button>
+              )}
+              {inStockOnly && (
+                <button
+                  type="button"
+                  onClick={() => onInStockChange(false)}
+                  className="inline-flex items-center gap-1 rounded-lg border border-[#D4CCC0] bg-white px-2.5 py-1 font-medium text-[#181411] hover:border-[#C2412D] dark:border-[#3A352F] dark:bg-[#221F1B] dark:text-[#F4EFE6]"
+                >
+                  <span>In Stock</span>
+                  <X className="h-3 w-3 opacity-70" />
+                </button>
+              )}
+              {savedOnly && onToggleSavedOnly && (
+                <button
+                  type="button"
+                  onClick={() => onToggleSavedOnly(false)}
+                  className="inline-flex items-center gap-1 rounded-lg border border-[#D4CCC0] bg-white px-2.5 py-1 font-medium text-[#181411] hover:border-[#C2412D] dark:border-[#3A352F] dark:bg-[#221F1B] dark:text-[#F4EFE6]"
+                >
+                  <span>Saved Only</span>
+                  <X className="h-3 w-3 opacity-70" />
+                </button>
+              )}
+              <button
+                type="button"
+                data-testid="clear-all-filters-btn"
+                onClick={onResetFilters}
+                className="ml-auto font-semibold text-[#C2412D] hover:underline dark:text-[#E06852]"
+              >
+                Clear All
+              </button>
+            </div>
+          )}
+
           <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-[#615850] dark:text-[#ABA196]">
             <span>
               Showing{' '}
-              <strong className="font-mono text-[#181411] tabular-nums dark:text-[#F4EFE6]">
+              <strong
+                data-testid="catalog-result-count"
+                className="font-mono text-[#181411] tabular-nums dark:text-[#F4EFE6]"
+              >
                 {displayedProducts.length}
               </strong>{' '}
               of{' '}
@@ -465,10 +745,21 @@ export function CatalogBrowser({
                 {activeProductsCount === 0 || (activeDept && countForDepartment(activeDept.id) === 0)
                   ? isAdmin
                     ? 'Add your first product under this category from your Seller Console and it will appear live to shoppers immediately.'
-                    : 'New factory-sealed items are being curated for this category. Check back soon or explore our 3D department showcase.'
-                  : 'Try widening your price range, clearing your search query, or viewing all 10 categories.'}
+                    : 'New factory-sealed items are being curated for this category. You can explore sample items below or check back soon.'
+                  : 'Try widening your price range, switching popularity filter, clearing your search query, or viewing all 10 categories.'}
               </p>
               <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+                {activeProductsCount === 0 && onLoadSampleCatalog && (
+                  <button
+                    type="button"
+                    data-testid="load-sample-catalog-btn"
+                    onClick={onLoadSampleCatalog}
+                    className="inline-flex h-11 items-center gap-2 rounded-xl bg-[#181411] px-5 text-xs font-semibold text-white transition-colors hover:bg-[var(--brand-primary)] dark:bg-[#F4EFE6] dark:text-[#181411] dark:hover:bg-[var(--brand-primary)] dark:hover:text-white"
+                  >
+                    <Sparkles className="h-4 w-4" />
+                    <span>Load Sample Catalog (10 Items)</span>
+                  </button>
+                )}
                 {isAdmin && onQuickAddProduct && (
                   <button
                     type="button"
@@ -491,7 +782,7 @@ export function CatalogBrowser({
                     onClick={onResetFilters}
                     className="h-11 rounded-xl border border-[#CEC5B6] bg-white px-5 text-xs font-semibold text-[#181411] hover:border-[#181411] dark:border-[#3A352F] dark:bg-[#23201C] dark:text-[#F4EFE6] dark:hover:border-[#6B6258]"
                   >
-                    View All Categories
+                    Reset All Filters
                   </button>
                 )}
               </div>
@@ -558,8 +849,14 @@ export function CatalogBrowser({
                         <div className="flex flex-wrap items-center justify-between gap-1.5 text-[11px] font-medium text-[#615850] dark:text-[#ABA196]">
                           <div className="flex flex-wrap items-center gap-1.5">
                             <span>{dept.shortName}</span>
-                            <span aria-hidden="true">·</span>
-                            <span>Final Sale</span>
+                            {((product.popularity ?? 0) >= 850 || product.featured) && (
+                              <>
+                                <span aria-hidden="true">·</span>
+                                <span className="font-semibold text-[#2F4F44] dark:text-[#7BB8A2]">
+                                  {(product.popularity ?? 0) >= 850 ? 'Popular' : 'Featured'}
+                                </span>
+                              </>
+                            )}
                             {product.stock <= 25 && product.stock > 0 && (
                               <>
                                 <span aria-hidden="true">·</span>

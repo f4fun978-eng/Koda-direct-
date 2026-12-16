@@ -167,6 +167,8 @@ export async function fetchCloudProducts(isAdmin: boolean): Promise<Product[]> {
             : ['Standard', 'Value Pack (×2)', 'Bulk Case (×4)'],
         isActive: Boolean(data.isActive),
         nonReturnable: true as const,
+        featured: typeof data.featured === 'boolean' ? data.featured : undefined,
+        popularity: typeof data.popularity === 'number' ? data.popularity : undefined,
         image: customImage || DEPARTMENT_IMAGES[data.categoryId as keyof typeof DEPARTMENT_IMAGES],
       };
     });

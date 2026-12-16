@@ -18,13 +18,19 @@ import {
   Sun,
   User as UserIcon,
 } from 'lucide-react';
-import { DEPARTMENTS, INITIAL_PRODUCTS, getDepartmentById } from './data/catalog';
+import {
+  DEPARTMENTS,
+  INITIAL_PRODUCTS,
+  SAMPLE_CATALOG_PRODUCTS,
+  getDepartmentById,
+} from './data/catalog';
 import type {
   CartItem,
   CategoryId,
   CheckoutInput,
   OrderRecord,
   OrderStatus,
+  PopularityFilter,
   Product,
   SavedCustomerAddress,
   SortOption,
@@ -92,6 +98,11 @@ function isSellerHash(): boolean {
   return window.location.hash.toLowerCase().startsWith('#/seller');
 }
 
+function isCatalogHash(): boolean {
+  if (typeof window === 'undefined') return false;
+  return window.location.hash.toLowerCase().startsWith('#/catalog');
+}
+
 function getInitialTheme(): 'light' | 'dark' {
   if (typeof window === 'undefined') return 'light';
   try {
@@ -116,6 +127,7 @@ function mergeProducts(base: Product[], overrides: Product[]): Product[] {
 function getInitialRoute(): { view: StoreView; productId: string | null } {
   if (typeof window === 'undefined') return { view: 'storefront', productId: null };
   if (isSellerHash()) return { view: 'seller', productId: null };
+  if (isCatalogHash()) return { view: 'catalog', productId: null };
   const pid = parseProductHash(window.location.hash);
   if (pid) return { view: 'product', productId: pid };
   return { view: 'storefront', productId: null };
@@ -163,6 +175,7 @@ export default function App() {
   );
   const [searchQuery, setSearchQuery] = useState('');
   const [sortBy, setSortBy] = useState<SortOption>('featured');
+  const [popularityFilter, setPopularityFilter] = useState<PopularityFilter>('all');
   const [minPrice, setMinPrice] = useState<number | undefined>(undefined);
   const [maxPrice, setMaxPrice] = useState<number | undefined>(undefined);
   const [inStockOnly, setInStockOnly] = useState(false);
@@ -283,13 +296,18 @@ export default function App() {
     saveLocalJson(STORAGE_KEYS.PINCODE, pin);
   };
 
-  // Sync Seller Portal (#/seller) & Separate Product Page (#/product/<id>) with hash navigation
+  // Sync Seller Portal (#/seller), Catalog (#/catalog) & Product Page (#/product/<id>) with hash navigation
   useEffect(() => {
     const onHashChange = () => {
       setCartOpen(false);
       setDirectBuyItem(null);
       if (isSellerHash()) {
         setView('seller');
+        return;
+      }
+      if (isCatalogHash()) {
+        setActiveProductId(null);
+        setView('catalog');
         return;
       }
       const pid = parseProductHash(window.location.hash);
@@ -299,7 +317,9 @@ export default function App() {
         return;
       }
       setActiveProductId(null);
-      setView((cur) => (cur === 'seller' || cur === 'product' ? 'storefront' : cur));
+      setView((cur) =>
+        cur === 'seller' || cur === 'product' || cur === 'catalog' ? 'storefront' : cur
+      );
     };
     window.addEventListener('hashchange', onHashChange);
     return () => window.removeEventListener('hashchange', onHashChange);
@@ -314,7 +334,13 @@ export default function App() {
   const navigateStoreView = (next: 'storefront' | 'catalog' | 'orders') => {
     setActiveProductId(null);
     setView(next);
-    clearRouteHash();
+    if (next === 'catalog') {
+      if (window.location.hash !== '#/catalog') {
+        window.location.hash = '#/catalog';
+      }
+    } else {
+      clearRouteHash();
+    }
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -335,7 +361,13 @@ export default function App() {
   const returnFromProductPage = () => {
     setActiveProductId(null);
     setView(previousView);
-    clearRouteHash();
+    if (previousView === 'catalog') {
+      if (window.location.hash !== '#/catalog') {
+        window.location.hash = '#/catalog';
+      }
+    } else {
+      clearRouteHash();
+    }
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -464,12 +496,24 @@ export default function App() {
         categoryId: selectedCategory,
         searchQuery,
         sortBy,
+        popularityFilter,
         minPrice,
         maxPrice,
         inStockOnly,
         onlyIds: savedOnly ? wishlistIds : undefined,
       }),
-    [products, selectedCategory, searchQuery, sortBy, minPrice, maxPrice, inStockOnly, savedOnly, wishlistIds]
+    [
+      products,
+      selectedCategory,
+      searchQuery,
+      sortBy,
+      popularityFilter,
+      minPrice,
+      maxPrice,
+      inStockOnly,
+      savedOnly,
+      wishlistIds,
+    ]
   );
 
   const displayedProducts = filteredProducts.slice(0, visibleLimit);
@@ -480,11 +524,21 @@ export default function App() {
   const handleResetFilters = () => {
     setSelectedCategory('all');
     setSearchQuery('');
+    setPopularityFilter('all');
     setMinPrice(undefined);
     setMaxPrice(undefined);
     setInStockOnly(false);
     setSavedOnly(false);
     setVisibleLimit(PAGE_SIZE);
+  };
+
+  const handleLoadSampleCatalog = () => {
+    setProducts((prev) => {
+      if (prev.length > 0) return prev;
+      const next = [...SAMPLE_CATALOG_PRODUCTS];
+      saveLocalJson(STORAGE_KEYS.PRODUCTS, next);
+      return next;
+    });
   };
 
   const handleAddToCart = (product: Product, packOption?: string, quantity = 1) => {
@@ -693,7 +747,9 @@ export default function App() {
     setVisibleLimit(PAGE_SIZE);
     setActiveProductId(null);
     setView('catalog');
-    clearRouteHash();
+    if (window.location.hash !== '#/catalog') {
+      window.location.hash = '#/catalog';
+    }
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -1327,6 +1383,7 @@ export default function App() {
                   selectedCategory={selectedCategory}
                   searchQuery={searchQuery}
                   sortBy={sortBy}
+                  popularityFilter={popularityFilter}
                   minPrice={minPrice}
                   maxPrice={maxPrice}
                   priceBounds={priceBounds}
@@ -1347,6 +1404,10 @@ export default function App() {
                     setVisibleLimit(PAGE_SIZE);
                   }}
                   onSortChange={setSortBy}
+                  onPopularityFilterChange={(val) => {
+                    setPopularityFilter(val);
+                    setVisibleLimit(PAGE_SIZE);
+                  }}
                   onPriceRangeChange={(min, max) => {
                     setMinPrice(min);
                     setMaxPrice(max);
@@ -1369,6 +1430,7 @@ export default function App() {
                   onLoadMore={() => setVisibleLimit((v) => v + PAGE_SIZE)}
                   onShowAll={() => setVisibleLimit(filteredProducts.length)}
                   onDeleteProduct={handleDeleteProduct}
+                  onLoadSampleCatalog={handleLoadSampleCatalog}
                 />
               </section>
             )}
@@ -1418,6 +1480,7 @@ export default function App() {
             selectedCategory={selectedCategory}
             searchQuery={searchQuery}
             sortBy={sortBy}
+            popularityFilter={popularityFilter}
             minPrice={minPrice}
             maxPrice={maxPrice}
             priceBounds={priceBounds}
@@ -1438,6 +1501,10 @@ export default function App() {
               setVisibleLimit(PAGE_SIZE);
             }}
             onSortChange={setSortBy}
+            onPopularityFilterChange={(val) => {
+              setPopularityFilter(val);
+              setVisibleLimit(PAGE_SIZE);
+            }}
             onPriceRangeChange={(min, max) => {
               setMinPrice(min);
               setMaxPrice(max);
@@ -1460,6 +1527,7 @@ export default function App() {
             onLoadMore={() => setVisibleLimit((v) => v + PAGE_SIZE)}
             onShowAll={() => setVisibleLimit(filteredProducts.length)}
             onDeleteProduct={handleDeleteProduct}
+            onLoadSampleCatalog={handleLoadSampleCatalog}
           />
         )}
 
