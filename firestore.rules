@@ -1,0 +1,415 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net (Default-Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Primitive Helpers
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    // Strict verified-email admin check prevents unverified spoofing
+    function isAdmin() {
+      return isVerifiedUser() && (
+        request.auth.token.email == 'surya0007u@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidCategory(cat) {
+      return cat is string && cat in [
+        'health-personal-care',
+        'food-beverages',
+        'home-kitchen',
+        'beauty-grooming',
+        'baby-kids',
+        'stationery-office',
+        'electronic-accessories',
+        'fashion-accessories',
+        'sports-fitness',
+        'pet-care'
+      ];
+    }
+
+    function isSafeImage(url) {
+      return url is string &&
+        url.size() <= 120000 &&
+        !url.matches('.*\\.\\..*') &&
+        (
+          (url.size() <= 2048 && url.matches('^https://[^\\s<>"\']+$')) ||
+          url.matches('^/(src/)?assets/[a-zA-Z0-9._\\-/]+\\.(png|jpe?g|webp)$') ||
+          url.matches('^data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$')
+        );
+    }
+
+    // Validation Blueprint: Product
+    function isValidProduct(data) {
+      return data.keys().hasAll([
+          'sku',
+          'name',
+          'categoryId',
+          'description',
+          'price',
+          'stock',
+          'isActive',
+          'nonReturnable',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'sku',
+          'name',
+          'categoryId',
+          'description',
+          'price',
+          'originalPrice',
+          'stock',
+          'isActive',
+          'nonReturnable',
+          'unitLabel',
+          'packOptions',
+          'imageUrl',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.sku is string && data.sku.size() >= 3 && data.sku.size() <= 32 && data.sku.matches('^[A-Z0-9\\-]+$') &&
+        data.name is string && data.name.size() >= 2 && data.name.size() <= 120 &&
+        isValidCategory(data.categoryId) &&
+        data.description is string && data.description.size() >= 4 && data.description.size() <= 500 &&
+        data.price is number && data.price > 0 && data.price <= 1000000 &&
+        (!('originalPrice' in data) || (data.originalPrice is number && data.originalPrice >= data.price && data.originalPrice <= 1000000)) &&
+        data.stock is int && data.stock >= 0 && data.stock <= 100000 &&
+        data.isActive is bool &&
+        data.nonReturnable is bool && data.nonReturnable == true &&
+        (!('unitLabel' in data) || (data.unitLabel is string && data.unitLabel.size() <= 60)) &&
+        (!('packOptions' in data) || (
+          data.packOptions is list &&
+          data.packOptions.size() >= 1 &&
+          data.packOptions.size() <= 10 &&
+          data.packOptions[0] is string &&
+          data.packOptions[0].size() >= 1 &&
+          data.packOptions[0].size() <= 40
+        )) &&
+        (!('imageUrl' in data) || isSafeImage(data.imageUrl)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: Order
+    function isValidOrder(data) {
+      return data.keys().hasAll([
+          'orderNumber',
+          'userId',
+          'customerName',
+          'customerEmail',
+          'customerPhone',
+          'shippingAddress',
+          'postalCode',
+          'paymentMethod',
+          'acceptedFinalSale',
+          'itemSummaries',
+          'itemCount',
+          'subtotal',
+          'shippingFee',
+          'total',
+          'status',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'orderNumber',
+          'userId',
+          'customerName',
+          'customerEmail',
+          'customerPhone',
+          'shippingAddress',
+          'postalCode',
+          'paymentMethod',
+          'acceptedFinalSale',
+          'itemSummaries',
+          'itemCount',
+          'subtotal',
+          'shippingFee',
+          'total',
+          'status',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.orderNumber is string && data.orderNumber.size() >= 5 && data.orderNumber.size() <= 32 && data.orderNumber.matches('^KD-[0-9]{4,10}$') &&
+        isValidId(data.userId) &&
+        data.customerName is string && data.customerName.size() >= 2 && data.customerName.size() <= 100 &&
+        data.customerEmail is string && data.customerEmail.size() >= 5 && data.customerEmail.size() <= 160 && data.customerEmail.matches('^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$') &&
+        data.customerPhone is string && data.customerPhone.size() >= 7 && data.customerPhone.size() <= 24 && data.customerPhone.matches('^[0-9+\\-\\s()]+$') &&
+        data.shippingAddress is string && data.shippingAddress.size() >= 5 && data.shippingAddress.size() <= 240 &&
+        data.postalCode is string && data.postalCode.size() >= 3 && data.postalCode.size() <= 16 &&
+        data.paymentMethod is string && data.paymentMethod in ['prepaid', 'cod'] &&
+        data.acceptedFinalSale is bool && data.acceptedFinalSale == true &&
+        data.itemSummaries is list && data.itemSummaries.size() >= 1 && data.itemSummaries.size() <= 30 &&
+        data.itemSummaries[0] is string && data.itemSummaries[0].size() >= 3 && data.itemSummaries[0].size() <= 160 &&
+        data.itemCount is int && data.itemCount >= 1 && data.itemCount <= 500 &&
+        data.subtotal is number && data.subtotal > 0 && data.subtotal <= 10000000 &&
+        data.shippingFee is number && data.shippingFee >= 0 && data.shippingFee <= 50000 &&
+        data.total is number && data.total > 0 && data.total <= 10050000 &&
+        data.total >= data.subtotal + data.shippingFee - 0.02 &&
+        data.total <= data.subtotal + data.shippingFee + 0.02 &&
+        data.status is string && data.status in ['confirmed', 'packed', 'shipped', 'delivered', 'cancelled'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: UserProfile (stores customer saved shipping address)
+    function isValidUserProfile(data) {
+      return data.keys().hasAll([
+          'uid',
+          'displayName',
+          'email',
+          'role',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid',
+          'displayName',
+          'email',
+          'phone',
+          'defaultAddress',
+          'postalCode',
+          'role',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        isValidId(data.uid) &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100 &&
+        data.email is string && data.email.size() >= 5 && data.email.size() <= 160 && data.email.matches('^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$') &&
+        (!('phone' in data) || (data.phone is string && data.phone.size() <= 24)) &&
+        (!('defaultAddress' in data) || (data.defaultAddress is string && data.defaultAddress.size() <= 240)) &&
+        (!('postalCode' in data) || (data.postalCode is string && data.postalCode.size() <= 16)) &&
+        data.role is string && data.role in ['customer', 'admin'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: StoreSettings (Seller-only editable storefront branding)
+    function isValidStoreSettings(data) {
+      return data.keys().hasAll([
+          'storeName',
+          'storeTagline',
+          'heroEyebrow',
+          'heroHeadline',
+          'heroSubheadline',
+          'heroCtaLabel',
+          'primaryColor',
+          'secondaryColor',
+          'showAnnouncement',
+          'announcementText',
+          'freeShippingThreshold',
+          'standardShippingFee',
+          'supportContact',
+          'footerTagline',
+          'backdropStyle',
+          'show3DShowroom',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'storeName',
+          'storeTagline',
+          'heroEyebrow',
+          'heroHeadline',
+          'heroSubheadline',
+          'heroCtaLabel',
+          'primaryColor',
+          'secondaryColor',
+          'showAnnouncement',
+          'announcementText',
+          'freeShippingThreshold',
+          'standardShippingFee',
+          'supportContact',
+          'footerTagline',
+          'backdropStyle',
+          'show3DShowroom',
+          'logoUrl',
+          'updatedAt'
+        ]) &&
+        data.storeName is string && data.storeName.size() >= 2 && data.storeName.size() <= 48 &&
+        data.storeTagline is string && data.storeTagline.size() >= 2 && data.storeTagline.size() <= 100 &&
+        data.heroEyebrow is string && data.heroEyebrow.size() >= 2 && data.heroEyebrow.size() <= 80 &&
+        data.heroHeadline is string && data.heroHeadline.size() >= 4 && data.heroHeadline.size() <= 120 &&
+        data.heroSubheadline is string && data.heroSubheadline.size() >= 8 && data.heroSubheadline.size() <= 280 &&
+        data.heroCtaLabel is string && data.heroCtaLabel.size() >= 2 && data.heroCtaLabel.size() <= 40 &&
+        data.primaryColor is string && data.primaryColor.size() == 7 && data.primaryColor.matches('^#[0-9A-Fa-f]{6}$') &&
+        data.secondaryColor is string && data.secondaryColor.size() == 7 && data.secondaryColor.matches('^#[0-9A-Fa-f]{6}$') &&
+        data.showAnnouncement is bool &&
+        data.announcementText is string && data.announcementText.size() <= 160 &&
+        data.freeShippingThreshold is number && data.freeShippingThreshold >= 0 && data.freeShippingThreshold <= 100000 &&
+        data.standardShippingFee is number && data.standardShippingFee >= 0 && data.standardShippingFee <= 5000 &&
+        data.supportContact is string && data.supportContact.size() <= 100 &&
+        data.footerTagline is string && data.footerTagline.size() >= 2 && data.footerTagline.size() <= 140 &&
+        data.backdropStyle is string && data.backdropStyle in ['blueprint', 'glow', 'minimal'] &&
+        data.show3DShowroom is bool &&
+        (!('logoUrl' in data) || isSafeImage(data.logoUrl)) &&
+        data.updatedAt is timestamp;
+    }
+
+    // Collection: /products/{productId} (Seller/Admin only writes)
+    match /products/{productId} {
+      allow get: if isValidId(productId) && (existing().isActive == true || isAdmin());
+      allow list: if resource.data.isActive == true || isAdmin();
+      allow create: if isVerifiedUser() &&
+        isValidId(productId) &&
+        isValidProduct(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        isAdmin();
+      allow update: if isVerifiedUser() &&
+        isValidId(productId) &&
+        isValidProduct(incoming()) &&
+        incoming().sku == existing().sku &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        isAdmin() &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'name',
+          'categoryId',
+          'description',
+          'price',
+          'originalPrice',
+          'stock',
+          'isActive',
+          'unitLabel',
+          'packOptions',
+          'imageUrl',
+          'updatedAt'
+        ]);
+      allow delete: if isVerifiedUser() && isValidId(productId) && isAdmin();
+    }
+
+    // Collection: /orders/{orderId} (Customer password or Google accounts; Admin verified)
+    match /orders/{orderId} {
+      allow get: if isSignedIn() && isValidId(orderId) && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if isSignedIn() &&
+        isValidId(orderId) &&
+        isValidOrder(incoming()) &&
+        incoming().userId == request.auth.uid &&
+        incoming().status == 'confirmed' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isSignedIn() &&
+        isValidId(orderId) &&
+        isValidOrder(incoming()) &&
+        incoming().userId == existing().userId &&
+        incoming().orderNumber == existing().orderNumber &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])) ||
+          (
+            isOwner(existing().userId) &&
+            existing().status == 'confirmed' &&
+            incoming().status == 'cancelled' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
+        );
+      allow delete: if isVerifiedUser() && isValidId(orderId) && isAdmin();
+    }
+
+    // Collection: /users/{userId} (Private customer profile + saved shipping address)
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isSignedIn() &&
+        isValidId(userId) &&
+        isOwner(userId) &&
+        isValidUserProfile(incoming()) &&
+        incoming().uid == request.auth.uid &&
+        incoming().role == 'customer' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isSignedIn() &&
+        isValidId(userId) &&
+        isValidUserProfile(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (
+            isOwner(userId) &&
+            incoming().role == existing().role &&
+            incoming().email == existing().email &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'phone', 'defaultAddress', 'postalCode', 'updatedAt'])
+          )
+        );
+      allow delete: if isVerifiedUser() && isValidId(userId) && isAdmin();
+    }
+
+    // Collection: /admins/{adminId}
+    match /admins/{adminId} {
+      allow get: if isSignedIn() && isValidId(adminId) && (isOwner(adminId) || isAdmin());
+      allow list: if isAdmin();
+      allow create, update, delete: if false;
+    }
+
+    // Collection: /storeSettings/{settingId} (Public get for storefront branding, verified admin-only writes)
+    match /storeSettings/{settingId} {
+      allow get: if isValidId(settingId) && settingId == 'default';
+      allow list: if isAdmin();
+      allow create: if isVerifiedUser() &&
+        isValidId(settingId) &&
+        settingId == 'default' &&
+        isValidStoreSettings(incoming()) &&
+        incoming().updatedAt == request.time &&
+        isAdmin();
+      allow update: if isVerifiedUser() &&
+        isValidId(settingId) &&
+        settingId == 'default' &&
+        isValidStoreSettings(incoming()) &&
+        incoming().updatedAt == request.time &&
+        isAdmin() &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'storeName',
+          'storeTagline',
+          'heroEyebrow',
+          'heroHeadline',
+          'heroSubheadline',
+          'heroCtaLabel',
+          'primaryColor',
+          'secondaryColor',
+          'showAnnouncement',
+          'announcementText',
+          'freeShippingThreshold',
+          'standardShippingFee',
+          'supportContact',
+          'footerTagline',
+          'backdropStyle',
+          'show3DShowroom',
+          'logoUrl',
+          'updatedAt'
+        ]);
+      allow delete: if isVerifiedUser() && isValidId(settingId) && isAdmin();
+    }
+  }
+}

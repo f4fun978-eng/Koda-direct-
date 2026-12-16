@@ -1,0 +1,8 @@
+{
+  "name": "KOVA Direct — 3D Online Essentials Store",
+  "description": "Pure online 3D storefront for 100 high-demand non-returnable everyday products across 10 curated departments.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

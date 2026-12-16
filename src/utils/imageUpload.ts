@@ -1,0 +1,86 @@
+export interface CompressedUploadResult {
+  dataUrl: string;
+  sizeKb: number;
+  width: number;
+  height: number;
+}
+
+const MAX_DATA_URL_CHARS = 115_000;
+const ACCEPTED_MIME = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/avif']);
+
+function loadImageElement(src: string): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error('Could not decode this image file. Please choose a JPG, PNG, or WebP photo.'));
+    img.src = src;
+  });
+}
+
+function readFileAsDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        resolve(reader.result);
+      } else {
+        reject(new Error('Failed to read image file.'));
+      }
+    };
+    reader.onerror = () => reject(new Error('Unable to read the selected file.'));
+    reader.readAsDataURL(file);
+  });
+}
+
+/**
+ * Compresses any user-uploaded photo (even multi-MB mobile camera photos)
+ * into a crisp 4:3-friendly JPEG/WebP data URL strictly bounded under 115 KB
+ * so it displays sharply and syncs cleanly across devices.
+ */
+export async function compressProductImageFile(file: File): Promise<CompressedUploadResult> {
+  if (!file.type || (!file.type.startsWith('image/') && !ACCEPTED_MIME.has(file.type))) {
+    throw new Error('Please upload an image file (JPG, PNG, or WebP).');
+  }
+  if (file.size > 15 * 1024 * 1024) {
+    throw new Error('Image file is larger than 15 MB. Please choose a smaller photo.');
+  }
+
+  const rawDataUrl = await readFileAsDataUrl(file);
+  const img = await loadImageElement(rawDataUrl);
+
+  const canvas = document.createElement('canvas');
+  const ctx = canvas.getContext('2d');
+  if (!ctx) {
+    throw new Error('Browser canvas unavailable for image optimization.');
+  }
+
+  const maxDimensions = [760, 640, 520, 420];
+  const qualities = [0.82, 0.72, 0.62, 0.5];
+
+  for (const maxDim of maxDimensions) {
+    const scale = Math.min(1, maxDim / Math.max(img.naturalWidth || 1, img.naturalHeight || 1));
+    const width = Math.max(1, Math.round((img.naturalWidth || maxDim) * scale));
+    const height = Math.max(1, Math.round((img.naturalHeight || maxDim) * scale));
+    canvas.width = width;
+    canvas.height = height;
+
+    // Fill warm white backdrop in case PNG has transparency
+    ctx.fillStyle = '#F5F1E9';
+    ctx.fillRect(0, 0, width, height);
+    ctx.drawImage(img, 0, 0, width, height);
+
+    for (const quality of qualities) {
+      const candidate = canvas.toDataURL('image/jpeg', quality);
+      if (candidate.length <= MAX_DATA_URL_CHARS) {
+        return {
+          dataUrl: candidate,
+          sizeKb: Math.max(1, Math.round((candidate.length * 3) / 4 / 1024)),
+          width,
+          height,
+        };
+      }
+    }
+  }
+
+  throw new Error('This image could not be compressed small enough. Try cropping or using a simpler photo.');
+}

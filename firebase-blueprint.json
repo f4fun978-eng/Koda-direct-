@@ -1,0 +1,435 @@
+{
+  "entities": {
+    "Product": {
+      "title": "Product",
+      "description": "A non-returnable online store SKU belonging to one of the 10 retail departments.",
+      "type": "object",
+      "properties": {
+        "sku": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 32,
+          "pattern": "^[A-Z0-9\\-]+$",
+          "description": "Unique product SKU code."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120,
+          "description": "Product display title."
+        },
+        "categoryId": {
+          "type": "string",
+          "enum": [
+            "health-personal-care",
+            "food-beverages",
+            "home-kitchen",
+            "beauty-grooming",
+            "baby-kids",
+            "stationery-office",
+            "electronic-accessories",
+            "fashion-accessories",
+            "sports-fitness",
+            "pet-care"
+          ],
+          "description": "Department slug."
+        },
+        "description": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 500,
+          "description": "Short commercial product description."
+        },
+        "price": {
+          "type": "number",
+          "description": "After-discount unit selling price in INR (> 0 and <= 1000000)."
+        },
+        "originalPrice": {
+          "type": "number",
+          "description": "Optional before-discount MRP in INR (>= price and <= 1000000)."
+        },
+        "stock": {
+          "type": "integer",
+          "description": "Available inventory units (>= 0 and <= 100000)."
+        },
+        "isActive": {
+          "type": "boolean",
+          "description": "Whether the product is publicly listed on the storefront."
+        },
+        "nonReturnable": {
+          "type": "boolean",
+          "description": "Always true for final-sale non-returnable products."
+        },
+        "unitLabel": {
+          "type": "string",
+          "maxLength": 60,
+          "description": "Optional pack or unit size label."
+        },
+        "packOptions": {
+          "type": "array",
+          "description": "Optional bounded list (1 to 10) of available size or pack options selected from the category size chart."
+        },
+        "imageUrl": {
+          "type": "string",
+          "maxLength": 120000,
+          "description": "Optional HTTPS, local asset, or compressed data:image product photo."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when last updated."
+        }
+      },
+      "required": [
+        "sku",
+        "name",
+        "categoryId",
+        "description",
+        "price",
+        "stock",
+        "isActive",
+        "nonReturnable",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "Customer purchase order with shipping details and non-returnable acknowledgment.",
+      "type": "object",
+      "properties": {
+        "orderNumber": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 32,
+          "pattern": "^KD-[0-9]{4,10}$",
+          "description": "Human-readable order code."
+        },
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the buyer."
+        },
+        "customerName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100,
+          "description": "Buyer full name (PII)."
+        },
+        "customerEmail": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 160,
+          "description": "Buyer contact email (PII)."
+        },
+        "customerPhone": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 24,
+          "description": "Buyer delivery phone number (PII)."
+        },
+        "shippingAddress": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 240,
+          "description": "Street address for fulfillment (PII)."
+        },
+        "postalCode": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 16,
+          "description": "Delivery postal/ZIP code (PII)."
+        },
+        "paymentMethod": {
+          "type": "string",
+          "enum": ["prepaid", "cod"],
+          "description": "Selected payment method."
+        },
+        "acceptedFinalSale": {
+          "type": "boolean",
+          "description": "Explicit buyer acceptance of non-returnable policy."
+        },
+        "itemSummaries": {
+          "type": "array",
+          "description": "Bounded list (1 to 30) of compact line-item strings."
+        },
+        "itemCount": {
+          "type": "integer",
+          "description": "Total units ordered (1 to 500)."
+        },
+        "subtotal": {
+          "type": "number",
+          "description": "Subtotal before shipping."
+        },
+        "shippingFee": {
+          "type": "number",
+          "description": "Calculated shipping fee."
+        },
+        "total": {
+          "type": "number",
+          "description": "Grand total charged."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["confirmed", "packed", "shipped", "delivered", "cancelled"],
+          "description": "Fulfillment status."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of order placement."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of latest status change."
+        }
+      },
+      "required": [
+        "orderNumber",
+        "userId",
+        "customerName",
+        "customerEmail",
+        "customerPhone",
+        "shippingAddress",
+        "postalCode",
+        "paymentMethod",
+        "acceptedFinalSale",
+        "itemSummaries",
+        "itemCount",
+        "subtotal",
+        "shippingFee",
+        "total",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private customer profile containing contact and default delivery fields.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "email": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 160
+        },
+        "phone": {
+          "type": "string",
+          "maxLength": 24
+        },
+        "defaultAddress": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "postalCode": {
+          "type": "string",
+          "maxLength": 16
+        },
+        "role": {
+          "type": "string",
+          "enum": ["customer", "admin"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "email",
+        "role",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Server-managed store administrator allowlist record.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 160
+        }
+      },
+      "required": ["uid", "email"]
+    },
+    "StoreSettings": {
+      "title": "StoreSettings",
+      "description": "Seller-editable storefront branding, color theme, headlines, announcement banner, and shipping configuration.",
+      "type": "object",
+      "properties": {
+        "storeName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 48,
+          "description": "Public storefront brand name."
+        },
+        "storeTagline": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100,
+          "description": "Short subtitle shown in header/footer metadata."
+        },
+        "heroEyebrow": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80,
+          "description": "Small uppercase hero label."
+        },
+        "heroHeadline": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 120,
+          "description": "Primary storefront hero H1 headline."
+        },
+        "heroSubheadline": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 280,
+          "description": "Hero supporting copy below headline."
+        },
+        "heroCtaLabel": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 40,
+          "description": "Primary hero CTA button text."
+        },
+        "primaryColor": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 7,
+          "pattern": "^#[0-9A-Fa-f]{6}$",
+          "description": "Primary brand accent hex color."
+        },
+        "secondaryColor": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 7,
+          "pattern": "^#[0-9A-Fa-f]{6}$",
+          "description": "Secondary highlight / discount hex color."
+        },
+        "showAnnouncement": {
+          "type": "boolean",
+          "description": "Whether the top promo announcement strip is visible."
+        },
+        "announcementText": {
+          "type": "string",
+          "maxLength": 160,
+          "description": "Top announcement bar copy."
+        },
+        "freeShippingThreshold": {
+          "type": "number",
+          "description": "Minimum INR order value for free shipping (0 to 100000)."
+        },
+        "standardShippingFee": {
+          "type": "number",
+          "description": "Standard INR shipping fee below threshold (0 to 5000)."
+        },
+        "supportContact": {
+          "type": "string",
+          "maxLength": 100,
+          "description": "Support phone, email, or service promise shown to buyers."
+        },
+        "footerTagline": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 140,
+          "description": "Footer brand description."
+        },
+        "backdropStyle": {
+          "type": "string",
+          "enum": ["blueprint", "glow", "minimal"],
+          "description": "Storefront background visual style."
+        },
+        "show3DShowroom": {
+          "type": "boolean",
+          "description": "Whether the interactive 3D department turntable is enabled on home."
+        },
+        "logoUrl": {
+          "type": "string",
+          "maxLength": 120000,
+          "description": "Optional HTTPS, local asset, or compressed data:image store logo."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest store customization publish."
+        }
+      },
+      "required": [
+        "storeName",
+        "storeTagline",
+        "heroEyebrow",
+        "heroHeadline",
+        "heroSubheadline",
+        "heroCtaLabel",
+        "primaryColor",
+        "secondaryColor",
+        "showAnnouncement",
+        "announcementText",
+        "freeShippingThreshold",
+        "standardShippingFee",
+        "supportContact",
+        "footerTagline",
+        "backdropStyle",
+        "show3DShowroom",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/products/{productId}": {
+      "schema": { "$ref": "#/entities/Product" },
+      "description": "Catalog overrides and seller-managed product records."
+    },
+    "/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/Order" },
+      "description": "Customer purchase orders isolated to owner and store admin."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private customer profile documents."
+    },
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Trusted store administrator registry."
+    },
+    "/storeSettings/{settingId}": {
+      "schema": { "$ref": "#/entities/StoreSettings" },
+      "description": "Publicly readable storefront branding & theme settings writable only by verified store admin."
+    }
+  }
+}

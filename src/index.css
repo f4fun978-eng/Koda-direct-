@@ -1,0 +1,106 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-display: "Fraunces", Georgia, ui-serif, serif;
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+:root {
+  --brand-primary: #C2412D;
+  --brand-primary-hover: #A13221;
+  --brand-secondary: #2F4F44;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    background-color: #F5F1E9;
+    color: #181411;
+    overflow-x: clip;
+  }
+
+  html.dark {
+    background-color: #100F0D;
+    color: #F4EFE6;
+    color-scheme: dark;
+  }
+
+  h1, h2, h3, h4 {
+    font-family: var(--font-display);
+    text-wrap: balance;
+  }
+
+  button:not(:disabled),
+  a[href] {
+    cursor: pointer;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--brand-primary);
+    outline-offset: 2px;
+  }
+}
+
+/* GPU-isolated fixed backdrop layer (zero scroll repaint) */
+.kova-gpu-backdrop {
+  contain: strict;
+  transform: translate3d(0, 0, 0);
+  backface-visibility: hidden;
+}
+
+/* Transparent storefront stacking container above StoreBackdrop */
+.kova-canvas-bg {
+  position: relative;
+  isolation: isolate;
+}
+
+/* Defer layout/paint for offscreen below-the-fold sections */
+.kova-defer-section {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 620px;
+}
+
+/* Dedicated Seller Portal Ambient Background (no fixed-attachment CPU repaint) */
+.kova-seller-bg {
+  background-color: #F2EEE6;
+  background-image:
+    radial-gradient(55% 45% at 92% 0%, rgba(47, 79, 68, 0.12) 0%, rgba(47, 79, 68, 0) 68%),
+    radial-gradient(45% 40% at 0% 100%, rgba(194, 65, 45, 0.08) 0%, rgba(194, 65, 45, 0) 70%),
+    radial-gradient(rgba(24, 20, 17, 0.065) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 24px 24px;
+}
+
+.dark .kova-seller-bg {
+  background-color: #0E0D0C;
+  background-image:
+    radial-gradient(55% 45% at 92% 0%, rgba(67, 134, 113, 0.15) 0%, rgba(67, 134, 113, 0) 68%),
+    radial-gradient(45% 40% at 0% 100%, rgba(219, 98, 69, 0.11) 0%, rgba(219, 98, 69, 0) 70%),
+    radial-gradient(rgba(244, 239, 230, 0.06) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 24px 24px;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+@media print {
+  header,
+  footer,
+  nav,
+  .kova-no-print {
+    display: none !important;
+  }
+  body {
+    background: #ffffff !important;
+    color: #181411 !important;
+  }
+  .kova-printable-invoice {
+    border: none !important;
+    box-shadow: none !important;
+    max-height: none !important;
+    width: 100% !important;
+  }
+}
+
