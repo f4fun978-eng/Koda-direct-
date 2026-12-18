@@ -4,6 +4,7 @@ import {
   Check,
   ExternalLink,
   ImagePlus,
+  Loader2,
   LogOut,
   Moon,
   Package,
@@ -14,9 +15,11 @@ import {
   Search,
   Shield,
   ShoppingBag,
+  Sparkles,
   Sun,
   Trash2,
   Upload,
+  Wand2,
   Wrench,
   X,
 } from 'lucide-react';
@@ -34,7 +37,6 @@ import {
   DEPARTMENT_IMAGES,
   getCategorySizeChart,
   getDepartmentById,
-  suggestNextSku,
 } from '../data/catalog';
 import {
   calculateDiscount,
@@ -44,6 +46,13 @@ import {
   isSafeImageUrl,
   validateProductMutation,
 } from '../utils/storeLogic';
+import {
+  buildAutoSku,
+  extractMatchingSizeFromText,
+  recognizeProductFromInput,
+  type AiProductRecognitionResult,
+  type SkuFormatMode,
+} from '../utils/productRecognition';
 import { compressProductImageFile } from '../utils/imageUpload';
 import { StoreCustomizerSection } from './StoreCustomizerSection';
 import { SellerToolkitPanel } from './SellerToolkitPanel';
@@ -101,11 +110,15 @@ export function SellerStudioView({
   const [statusFeedback, setStatusFeedback] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
-  // Add Product form state with automatic category-driven SKU, size chart & INR dual pricing
+  // Add Product form state with automatic category/name-driven SKU, recognition & INR pricing
   const defaultCat: CategoryId = initialCategory || 'health-personal-care';
   const [newCat, setNewCat] = useState<CategoryId>(defaultCat);
+  const [isCategoryManual, setIsCategoryManual] = useState<boolean>(Boolean(initialCategory));
+  const [skuMode, setSkuMode] = useState<SkuFormatMode>('category-seq');
   const [isSkuManual, setIsSkuManual] = useState(false);
-  const [newSku, setNewSku] = useState(() => suggestNextSku(defaultCat, products));
+  const [newSku, setNewSku] = useState(() =>
+    buildAutoSku({ categoryId: defaultCat, existingProducts: products, mode: 'category-seq' })
+  );
   const [newName, setNewName] = useState('');
   const [selectedSizes, setSelectedSizes] = useState<string[]>(
     () => [...getCategorySizeChart(defaultCat).defaultSelected]
@@ -121,14 +134,23 @@ export function SellerStudioView({
   const [newPrice, setNewPrice] = useState('449');
   const [newStock, setNewStock] = useState('50');
 
-  // Product photo upload state
+  // Product recognition & photo upload state
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [uploadedPhotoUrl, setUploadedPhotoUrl] = useState<string | null>(null);
+  const [uploadedFileName, setUploadedFileName] = useState<string | null>(null);
   const [uploadedPhotoMeta, setUploadedPhotoMeta] = useState<string | null>(null);
   const [imageUrlInput, setImageUrlInput] = useState('');
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [dragActive, setDragActive] = useState(false);
   const [photoError, setPhotoError] = useState<string | null>(null);
+  const [autoRecognizeEnabled, setAutoRecognizeEnabled] = useState(true);
+  const [recognizingAi, setRecognizingAi] = useState(false);
+  const [recognitionBanner, setRecognitionBanner] = useState<{
+    source: 'instant' | 'ai';
+    title: string;
+    detail: string;
+  } | null>(null);
+  const [recognitionError, setRecognitionError] = useState<string | null>(null);
 
   const [createError, setCreateError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -138,6 +160,7 @@ export function SellerStudioView({
     if (initialCategory) {
       const nextChart = getCategorySizeChart(initialCategory);
       setNewCat(initialCategory);
+      setIsCategoryManual(true);
       setIsSkuManual(false);
       setSelectedSizes([...nextChart.defaultSelected]);
       setCustomSizeInput('');
@@ -147,12 +170,19 @@ export function SellerStudioView({
     }
   }, [initialCategory]);
 
-  // Automatically update SKU whenever category or catalog changes (unless seller manually edited SKU)
+  // Automatically update SKU whenever category, product name (in smart-name mode), skuMode, or catalog changes
   useEffect(() => {
     if (!isSkuManual) {
-      setNewSku(suggestNextSku(newCat, products));
+      setNewSku(
+        buildAutoSku({
+          categoryId: newCat,
+          productName: newName,
+          existingProducts: products,
+          mode: skuMode,
+        })
+      );
     }
-  }, [newCat, products, isSkuManual]);
+  }, [newCat, newName, products, skuMode, isSkuManual]);
 
   const metrics = computeSellerMetrics(products, orders);
   const selectedDept = getDepartmentById(newCat);
@@ -165,15 +195,189 @@ export function SellerStudioView({
     return p.name.toLowerCase().includes(q) || p.sku.toLowerCase().includes(q);
   });
 
-  const handleCategoryChange = (cat: CategoryId) => {
+  const applyCategoryDefaults = (
+    cat: CategoryId,
+    options?: { hintText?: string; keepName?: boolean; preferredUnit?: string }
+  ) => {
     const nextChart = getCategorySizeChart(cat);
+    const matchedSize =
+      options?.preferredUnit ||
+      (options?.hintText ? extractMatchingSizeFromText(options.hintText, cat) : undefined);
+    const nextSizes = matchedSize
+      ? [matchedSize, ...nextChart.defaultSelected.filter((s) => s !== matchedSize)].slice(0, 6)
+      : [...nextChart.defaultSelected];
+
     setNewCat(cat);
-    setIsSkuManual(false);
-    setNewSku(suggestNextSku(cat, products));
-    setSelectedSizes([...nextChart.defaultSelected]);
+    setSelectedSizes(nextSizes);
     setCustomSizeInput('');
+    if (!isUnitManual) {
+      setNewUnit(matchedSize || nextChart.defaultSelected[0] || 'Standard Pack');
+    }
+    if (!isSkuManual) {
+      setNewSku(
+        buildAutoSku({
+          categoryId: cat,
+          productName: newName,
+          existingProducts: products,
+          mode: skuMode,
+        })
+      );
+    }
+  };
+
+  const handleCategoryChange = (cat: CategoryId) => {
+    setIsCategoryManual(true);
+    setIsSkuManual(false);
     setIsUnitManual(false);
-    setNewUnit(nextChart.defaultSelected[0] || 'Standard Pack');
+    applyCategoryDefaults(cat);
+    setNewSku(
+      buildAutoSku({
+        categoryId: cat,
+        productName: newName,
+        existingProducts: products,
+        mode: skuMode,
+      })
+    );
+  };
+
+  const runInstantTextRecognition = (input: {
+    name?: string;
+    fileName?: string;
+    imageUrl?: string;
+  }) => {
+    if (!autoRecognizeEnabled || isCategoryManual) return;
+    const match = recognizeProductFromInput(input);
+    if (!match) return;
+
+    const hintText = [input.name, input.fileName, input.imageUrl].filter(Boolean).join(' ');
+    applyCategoryDefaults(match.categoryId, {
+      hintText,
+      preferredUnit: match.suggestedUnitLabel,
+    });
+    if (!input.name?.trim() && match.suggestedName) {
+      setNewName(match.suggestedName);
+    }
+    setRecognitionError(null);
+    setRecognitionBanner({
+      source: 'instant',
+      title: `Auto-matched ${match.categoryName}`,
+      detail: `Detected ${match.matchedKeywords.join(', ')} (${match.source}) · SKU set to ${buildAutoSku({
+        categoryId: match.categoryId,
+        productName: input.name || match.suggestedName || '',
+        existingProducts: products,
+        mode: skuMode,
+      })}`,
+    });
+  };
+
+  const handleNameChange = (nextName: string) => {
+    setNewName(nextName);
+    runInstantTextRecognition({
+      name: nextName,
+      fileName: uploadedFileName ?? undefined,
+      imageUrl: imageUrlInput,
+    });
+  };
+
+  const runAiRecognition = async (overrides?: {
+    imageDataUrl?: string;
+    fileName?: string;
+    name?: string;
+    imageUrl?: string;
+    explicit?: boolean;
+  }) => {
+    const activeDataUrl = overrides?.imageDataUrl ?? uploadedPhotoUrl ?? undefined;
+    const activeFileName = overrides?.fileName ?? uploadedFileName ?? undefined;
+    const activeName = overrides?.name ?? newName;
+    const activeUrl = overrides?.imageUrl ?? imageUrlInput.trim();
+
+    if (!activeDataUrl && !activeName.trim() && !activeFileName && !activeUrl) {
+      setRecognitionError('Enter a product name or upload a product image first.');
+      return;
+    }
+
+    setRecognizingAi(true);
+    setRecognitionError(null);
+    try {
+      const response = await fetch('/api/recognize-product', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: activeName.trim() || undefined,
+          fileName: activeFileName || undefined,
+          imageDataUrl: activeDataUrl,
+          imageUrl: activeUrl || undefined,
+        }),
+      });
+      const payload = (await response.json()) as Partial<AiProductRecognitionResult> & {
+        error?: string;
+      };
+      if (!response.ok) {
+        throw new Error(payload.error || 'Could not recognize product.');
+      }
+
+      if (payload.categoryId) {
+        const resolvedName =
+          (!activeName.trim() || overrides?.explicit) && payload.suggestedName
+            ? payload.suggestedName
+            : activeName;
+        if (!activeName.trim() && payload.suggestedName) {
+          setNewName(payload.suggestedName);
+        }
+        if ((!newDesc.trim() || overrides?.explicit) && payload.suggestedDescription) {
+          setNewDesc(payload.suggestedDescription);
+        }
+
+        const matchedChartSize = extractMatchingSizeFromText(
+          `${payload.suggestedUnitLabel || ''} ${resolvedName}`,
+          payload.categoryId
+        );
+        const unitToUse = matchedChartSize || payload.suggestedUnitLabel;
+
+        setIsCategoryManual(false);
+        setIsUnitManual(false);
+        applyCategoryDefaults(payload.categoryId, {
+          hintText: `${resolvedName} ${unitToUse || ''}`,
+          preferredUnit: unitToUse,
+        });
+
+        if (!isSkuManual) {
+          setNewSku(
+            buildAutoSku({
+              categoryId: payload.categoryId,
+              productName: resolvedName,
+              existingProducts: products,
+              mode: skuMode,
+            })
+          );
+        }
+
+        const isDefaultPricing =
+          (newOriginalPrice === '599' && newPrice === '449') ||
+          (!newOriginalPrice.trim() && !newPrice.trim());
+        if ((isDefaultPricing || overrides?.explicit) && payload.suggestedPrice) {
+          setNewPrice(String(payload.suggestedPrice));
+          setNewOriginalPrice(
+            String(payload.suggestedMrp && payload.suggestedMrp > payload.suggestedPrice
+              ? payload.suggestedMrp
+              : Math.round(payload.suggestedPrice * 1.25))
+          );
+        }
+
+        const deptName = getDepartmentById(payload.categoryId).name;
+        setRecognitionBanner({
+          source: 'ai',
+          title: `Recognized: ${deptName} (${payload.confidence || 'high'} confidence)`,
+          detail: payload.matchedReason || 'Category, SKU, size options, and metadata populated automatically.',
+        });
+      }
+    } catch (err) {
+      setRecognitionError(
+        err instanceof Error ? err.message : 'Unable to run image/name recognition.'
+      );
+    } finally {
+      setRecognizingAi(false);
+    }
   };
 
   const handleToggleSizeOption = (sizeLabel: string) => {
@@ -212,17 +416,47 @@ export function SellerStudioView({
 
   const handleResetAutoSku = () => {
     setIsSkuManual(false);
-    setNewSku(suggestNextSku(newCat, products));
+    setNewSku(
+      buildAutoSku({
+        categoryId: newCat,
+        productName: newName,
+        existingProducts: products,
+        mode: skuMode,
+      })
+    );
+  };
+
+  const handleToggleSkuMode = (nextMode: SkuFormatMode) => {
+    setSkuMode(nextMode);
+    setIsSkuManual(false);
+    setNewSku(
+      buildAutoSku({
+        categoryId: newCat,
+        productName: newName,
+        existingProducts: products,
+        mode: nextMode,
+      })
+    );
   };
 
   const processPhotoFile = async (file: File) => {
     setPhotoError(null);
+    setRecognitionError(null);
     setUploadingPhoto(true);
     try {
       const compressed = await compressProductImageFile(file);
       setUploadedPhotoUrl(compressed.dataUrl);
+      setUploadedFileName(file.name);
       setUploadedPhotoMeta(`${file.name} · ${compressed.sizeKb} KB (${compressed.width}×${compressed.height})`);
       setImageUrlInput('');
+      runInstantTextRecognition({ name: newName, fileName: file.name });
+      if (autoRecognizeEnabled) {
+        void runAiRecognition({
+          imageDataUrl: compressed.dataUrl,
+          fileName: file.name,
+          name: newName,
+        });
+      }
     } catch (err) {
       setPhotoError(err instanceof Error ? err.message : 'Unable to process image.');
     } finally {
@@ -249,6 +483,7 @@ export function SellerStudioView({
 
   const clearUploadedPhoto = () => {
     setUploadedPhotoUrl(null);
+    setUploadedFileName(null);
     setUploadedPhotoMeta(null);
     setPhotoError(null);
   };
@@ -396,8 +631,17 @@ export function SellerStudioView({
       };
       await onAddProduct(created);
       const nextChart = getCategorySizeChart(newCat);
+      const nextCatalog = [created, ...products];
+      setIsCategoryManual(false);
       setIsSkuManual(false);
-      setNewSku(suggestNextSku(newCat, [created, ...products]));
+      setNewSku(
+        buildAutoSku({
+          categoryId: newCat,
+          productName: '',
+          existingProducts: nextCatalog,
+          mode: skuMode,
+        })
+      );
       setNewName('');
       setNewDesc('');
       setSelectedSizes([...nextChart.defaultSelected]);
@@ -405,9 +649,12 @@ export function SellerStudioView({
       setIsUnitManual(false);
       setNewUnit(nextChart.defaultSelected[0] || 'Standard Pack');
       setUploadedPhotoUrl(null);
+      setUploadedFileName(null);
       setUploadedPhotoMeta(null);
       setImageUrlInput('');
       setPhotoError(null);
+      setRecognitionBanner(null);
+      setRecognitionError(null);
       setLastPublishedId(created.id);
       setStatusFeedback(`Published ${created.name} (${created.sku}) under ${getDepartmentById(newCat).name}.`);
       setTab('inventory');
@@ -781,27 +1028,146 @@ export function SellerStudioView({
                 onSubmit={handleCreateSubmit}
                 className="mt-6 space-y-5 rounded-2xl border border-[#DDD6CA] bg-[#FFFEFA] p-5 sm:p-7 dark:border-[#2B2723] dark:bg-[#191715]"
               >
-              <div className="border-b border-[#EAE2D6] pb-4 dark:border-[#2B2723]">
-                <h1 className="text-2xl font-bold text-[#181411] dark:text-[#F4EFE6]">
-                  Add Product to Storefront
-                </h1>
-                <p className="mt-1 text-xs text-[#615850] dark:text-[#A39A90]">
-                  Pick a category and your SKU updates automatically (e.g.,{' '}
-                  <span className="font-mono font-semibold text-[#C2412D] dark:text-[#E86D57]">
-                    KD-{CATEGORY_SKU_CODE[newCat]}-01
-                  </span>
-                  ). Upload a product photo directly from your device.
-                </p>
+              <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#EAE2D6] pb-4 dark:border-[#2B2723]">
+                <div>
+                  <h1 className="text-2xl font-bold text-[#181411] dark:text-[#F4EFE6]">
+                    Add Product to Storefront
+                  </h1>
+                  <p className="mt-1 text-xs text-[#615850] dark:text-[#A39A90]">
+                    Upload an image or type a product name to automatically detect category, size options, and SKU code (e.g.{' '}
+                    <span className="font-mono font-semibold text-[#C2412D] dark:text-[#E86D57]">
+                      {newSku}
+                    </span>
+                    ).
+                  </p>
+                </div>
+
+                <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-[#DDD6CA] bg-[#FAF7F1] px-3 py-2 text-xs font-semibold text-[#181411] dark:border-[#342F2A] dark:bg-[#221F1C] dark:text-[#F4EFE6]">
+                  <input
+                    type="checkbox"
+                    data-testid="auto-recognize-toggle"
+                    checked={autoRecognizeEnabled}
+                    onChange={(e) => setAutoRecognizeEnabled(e.target.checked)}
+                    className="h-4 w-4 rounded border-[#CEC5B6] accent-[#C2412D]"
+                  />
+                  <span>Auto-Detect Category & SKU</span>
+                </label>
+              </div>
+
+              {/* Smart Recognition Automation Panel */}
+              <div
+                data-testid="smart-recognition-panel"
+                className="rounded-2xl border border-[#D8E2DC] bg-[#F2F6F4] p-4 dark:border-[#2D453C] dark:bg-[#16241E]"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-start gap-2.5">
+                    <span className="mt-0.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#2F4F44] text-white">
+                      <Wand2 className="h-4 w-4" />
+                    </span>
+                    <div>
+                      <p className="text-xs font-bold text-[#181411] dark:text-[#F4EFE6]">
+                        Smart Product Recognition (Image & Name)
+                      </p>
+                      <p className="text-[11px] text-[#46403B] dark:text-[#A9C4B8]">
+                        Typing a name updates category & SKU immediately. Uploading a photo or clicking Recognize runs AI vision & text auto-fill.
+                      </p>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    data-testid="ai-recognize-btn"
+                    disabled={recognizingAi || uploadingPhoto}
+                    onClick={() => void runAiRecognition({ explicit: true })}
+                    className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#2F4F44] px-3.5 text-xs font-semibold text-white transition-colors hover:bg-[#233D34] disabled:opacity-60 whitespace-nowrap"
+                  >
+                    {recognizingAi ? (
+                      <>
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        <span>Recognizing...</span>
+                      </>
+                    ) : (
+                      <>
+                        <Sparkles className="h-3.5 w-3.5" />
+                        <span>Recognize Image / Name</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+
+                {recognitionBanner && (
+                  <div
+                    data-testid="recognition-status-banner"
+                    role="status"
+                    className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#2F4F44]/25 bg-white/85 px-3 py-2 text-xs dark:border-[#6EC1A4]/25 dark:bg-[#191715]/90"
+                  >
+                    <div>
+                      <span className="font-bold text-[#2F4F44] dark:text-[#7FD1B4]">
+                        {recognitionBanner.title}
+                      </span>
+                      <span className="ml-2 text-[#46403B] dark:text-[#C4BCB2]">
+                        {recognitionBanner.detail}
+                      </span>
+                    </div>
+                    {isCategoryManual && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsCategoryManual(false);
+                          runInstantTextRecognition({
+                            name: newName,
+                            fileName: uploadedFileName ?? undefined,
+                            imageUrl: imageUrlInput,
+                          });
+                        }}
+                        className="text-[11px] font-semibold text-[#C2412D] hover:underline dark:text-[#E86D57]"
+                      >
+                        Re-sync Auto Category
+                      </button>
+                    )}
+                  </div>
+                )}
+
+                {recognitionError && (
+                  <p
+                    data-testid="recognition-error"
+                    role="alert"
+                    className="mt-2.5 text-xs font-medium text-[#C2412D] dark:text-[#F29C8B]"
+                  >
+                    {recognitionError}
+                  </p>
+                )}
               </div>
 
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div>
-                  <label
-                    htmlFor="new-cat"
-                    className="block text-xs font-semibold text-[#181411] dark:text-[#F4EFE6]"
-                  >
-                    Category (10 Departments)
-                  </label>
+                  <div className="flex items-center justify-between">
+                    <label
+                      htmlFor="new-cat"
+                      className="block text-xs font-semibold text-[#181411] dark:text-[#F4EFE6]"
+                    >
+                      Category (10 Departments){' '}
+                      <span className="font-normal text-[#2F4F44] dark:text-[#6EC1A4]">
+                        · {isCategoryManual ? 'Manual' : 'Auto'}
+                      </span>
+                    </label>
+                    {isCategoryManual && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsCategoryManual(false);
+                          runInstantTextRecognition({
+                            name: newName,
+                            fileName: uploadedFileName ?? undefined,
+                            imageUrl: imageUrlInput,
+                          });
+                        }}
+                        className="text-[11px] font-semibold text-[#C2412D] hover:underline dark:text-[#E86D57]"
+                      >
+                        Unlock Auto
+                      </button>
+                    )}
+                  </div>
                   <select
                     id="new-cat"
                     data-testid="seller-category-select"
@@ -818,26 +1184,38 @@ export function SellerStudioView({
                 </div>
 
                 <div>
-                  <div className="flex items-center justify-between">
+                  <div className="flex flex-wrap items-center justify-between gap-1">
                     <label
                       htmlFor="new-sku"
                       className="block text-xs font-semibold text-[#181411] dark:text-[#F4EFE6]"
                     >
                       SKU Code{' '}
                       <span className="font-normal text-[#2F4F44] dark:text-[#6EC1A4]">
-                        · {isSkuManual ? 'Custom' : `Auto (${CATEGORY_SKU_CODE[newCat]})`}
+                        · {isSkuManual ? 'Custom' : skuMode === 'smart-name' ? 'Smart Auto' : `Auto (${CATEGORY_SKU_CODE[newCat]})`}
                       </span>
                     </label>
-                    {isSkuManual && (
+                    <div className="flex items-center gap-2">
                       <button
                         type="button"
-                        onClick={handleResetAutoSku}
-                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#C2412D] hover:underline dark:text-[#E86D57]"
+                        data-testid="sku-mode-toggle"
+                        onClick={() =>
+                          handleToggleSkuMode(skuMode === 'category-seq' ? 'smart-name' : 'category-seq')
+                        }
+                        className="rounded-md bg-[#EFE9DD] px-2 py-0.5 text-[10px] font-semibold text-[#46403B] hover:bg-[#E2D9CA] dark:bg-[#2A2621] dark:text-[#C4BCB2]"
                       >
-                        <RefreshCw className="h-3 w-3" />
-                        Reset Auto
+                        {skuMode === 'category-seq' ? 'Use Name Slug' : 'Use Seq Code'}
                       </button>
-                    )}
+                      {isSkuManual && (
+                        <button
+                          type="button"
+                          onClick={handleResetAutoSku}
+                          className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#C2412D] hover:underline dark:text-[#E86D57]"
+                        >
+                          <RefreshCw className="h-3 w-3" />
+                          Reset Auto
+                        </button>
+                      )}
+                    </div>
                   </div>
                   <input
                     id="new-sku"
@@ -852,7 +1230,7 @@ export function SellerStudioView({
                     className="mt-1.5 h-11 w-full rounded-xl border border-[#CEC5B6] bg-[#FAF7F1] px-3 font-mono text-sm font-semibold uppercase text-[#181411] dark:border-[#342F2A] dark:bg-[#221F1C] dark:text-[#F4EFE6]"
                   />
                   <p className="mt-1 text-[11px] text-[#615850] dark:text-[#A39A90]">
-                    Auto-assigned for {selectedDept.name}. Changes automatically when you switch category.
+                    Auto-assigned for {selectedDept.name}. Updates automatically by category{skuMode === 'smart-name' ? ' & product name' : ''}.
                   </p>
                 </div>
               </div>
@@ -971,7 +1349,15 @@ export function SellerStudioView({
                       type="url"
                       maxLength={500}
                       value={imageUrlInput}
-                      onChange={(e) => setImageUrlInput(e.target.value)}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setImageUrlInput(val);
+                        runInstantTextRecognition({
+                          name: newName,
+                          fileName: uploadedFileName ?? undefined,
+                          imageUrl: val,
+                        });
+                      }}
                       placeholder="https://example.com/product-photo.jpg"
                       className="mt-1 h-10 w-full rounded-xl border border-[#CEC5B6] bg-white px-3 text-xs text-[#181411] dark:border-[#342F2A] dark:bg-[#221F1C] dark:text-[#F4EFE6]"
                     />
@@ -989,11 +1375,12 @@ export function SellerStudioView({
                   </label>
                   <input
                     id="new-name"
+                    data-testid="seller-name-input"
                     type="text"
                     required
                     maxLength={120}
                     value={newName}
-                    onChange={(e) => setNewName(e.target.value)}
+                    onChange={(e) => handleNameChange(e.target.value)}
                     placeholder="e.g. Organic Bamboo Toothbrush Set"
                     className="mt-1.5 h-11 w-full rounded-xl border border-[#CEC5B6] bg-white px-3 text-sm text-[#181411] dark:border-[#342F2A] dark:bg-[#221F1C] dark:text-[#F4EFE6]"
                   />
