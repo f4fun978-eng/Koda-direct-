@@ -77,6 +77,7 @@ interface SellerStudioViewProps {
   onAddProduct: (product: Product) => Promise<void>;
   onDeleteProduct: (product: Product) => Promise<void>;
   onUpdateOrderStatus: (order: OrderRecord, status: OrderStatus) => Promise<void>;
+  onDeleteOrder: (order: OrderRecord) => Promise<void>;
   onSaveStoreSettings: (settings: StoreSettings) => Promise<void>;
   onPreviewProduct?: (product: Product) => void;
 }
@@ -98,6 +99,7 @@ export function SellerStudioView({
   onAddProduct,
   onDeleteProduct,
   onUpdateOrderStatus,
+  onDeleteOrder,
   onSaveStoreSettings,
   onPreviewProduct,
 }: SellerStudioViewProps) {
@@ -108,6 +110,8 @@ export function SellerStudioView({
   const [search, setSearch] = useState('');
   const [editingId, setEditingId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [confirmDeleteOrderId, setConfirmDeleteOrderId] = useState<string | null>(null);
+  const [deletingOrderId, setDeletingOrderId] = useState<string | null>(null);
   const [lastPublishedId, setLastPublishedId] = useState<string | null>(null);
   const [draftOriginalPrice, setDraftOriginalPrice] = useState('');
   const [draftPrice, setDraftPrice] = useState('');
@@ -368,9 +372,13 @@ export function SellerStudioView({
     setRecognizingAi(true);
     setRecognitionError(null);
     try {
+      const idToken = user ? await user.getIdToken() : '';
       const response = await fetch('/api/recognize-product', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...(idToken ? { Authorization: `Bearer ${idToken}` } : {}),
+        },
         body: JSON.stringify({
           name: activeName.trim() || undefined,
           fileName: activeFileName || undefined,
@@ -744,6 +752,20 @@ export function SellerStudioView({
       setStatusFeedback(`Order ${order.orderNumber} marked as ${nextStatus}.`);
     } catch (err) {
       setActionError(extractFriendlyErrorMessage(err, `Could not update status for ${order.orderNumber}.`));
+    }
+  };
+
+  const handleDeleteOrder = async (order: OrderRecord) => {
+    setDeletingOrderId(order.id);
+    setActionError(null);
+    try {
+      await onDeleteOrder(order);
+      setConfirmDeleteOrderId(null);
+      setStatusFeedback(`Deleted order ${order.orderNumber}.`);
+    } catch (err) {
+      setActionError(extractFriendlyErrorMessage(err, `Could not delete order ${order.orderNumber}.`));
+    } finally {
+      setDeletingOrderId(null);
     }
   };
 
@@ -2546,17 +2568,18 @@ export function SellerStudioView({
                         </p>
                       </div>
 
-                      <div className="flex items-center gap-4">
+                      <div className="flex flex-wrap items-center gap-3">
                         <span className="font-mono text-sm font-bold text-[#181411] tabular-nums dark:text-[#F4EFE6]">
                           {formatInr(order.total)}
                         </span>
                         <select
                           aria-label={`Fulfillment status for ${order.orderNumber}`}
                           value={order.status}
+                          disabled={deletingOrderId === order.id}
                           onChange={(e) =>
                             void handleOrderStatusChange(order, e.target.value as OrderStatus)
                           }
-                          className="h-9 rounded-lg border border-[#CEC5B6] bg-white px-3 text-xs font-medium text-[#181411] dark:border-[#342F2A] dark:bg-[#221F1C] dark:text-[#F4EFE6]"
+                          className="h-9 rounded-lg border border-[#CEC5B6] bg-white px-3 text-xs font-medium text-[#181411] disabled:opacity-60 dark:border-[#342F2A] dark:bg-[#221F1C] dark:text-[#F4EFE6]"
                         >
                           {ORDER_STATUSES.map((st) => (
                             <option key={st} value={st}>
@@ -2564,6 +2587,41 @@ export function SellerStudioView({
                             </option>
                           ))}
                         </select>
+                        {confirmDeleteOrderId === order.id ? (
+                          <div className="inline-flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              disabled={deletingOrderId === order.id}
+                              onClick={() => void handleDeleteOrder(order)}
+                              aria-label={`Confirm delete order ${order.orderNumber}`}
+                              className="inline-flex h-9 items-center gap-1 rounded-lg bg-[#C2412D] px-2.5 text-xs font-semibold text-white transition-colors hover:bg-[#A13221] disabled:opacity-60"
+                            >
+                              {deletingOrderId === order.id ? (
+                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                              ) : null}
+                              <span>Confirm Delete</span>
+                            </button>
+                            <button
+                              type="button"
+                              disabled={deletingOrderId === order.id}
+                              onClick={() => setConfirmDeleteOrderId(null)}
+                              className="h-9 rounded-lg border border-[#CEC5B6] px-2.5 text-xs font-medium text-[#615850] hover:bg-[#F5F1E9] dark:border-[#342F2A] dark:text-[#A39A90] dark:hover:bg-[#25221E]"
+                            >
+                              Cancel
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={deletingOrderId === order.id}
+                            onClick={() => setConfirmDeleteOrderId(order.id)}
+                            aria-label={`Delete order ${order.orderNumber}`}
+                            className="inline-flex h-9 items-center gap-1 rounded-lg border border-[#E7C2B9] bg-[#FDF2F0] px-2.5 text-xs font-semibold text-[#C2412D] transition-colors hover:bg-[#C2412D] hover:text-white disabled:opacity-60 dark:border-[#6A2E23] dark:bg-[#2B1B18] dark:text-[#F3A192] dark:hover:bg-[#C2412D] dark:hover:text-white"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                            <span>Delete</span>
+                          </button>
+                        )}
                       </div>
                     </div>
                   ))}

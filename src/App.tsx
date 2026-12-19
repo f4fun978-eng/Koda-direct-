@@ -70,6 +70,7 @@ import {
 import {
   STORAGE_KEYS,
   createCloudOrder,
+  deleteCloudOrder,
   deleteCloudProduct,
   ensureUserProfile,
   fetchCloudOrders,
@@ -91,9 +92,10 @@ import { SellerStudioView } from './components/SellerStudioView';
 import { AuthModal } from './components/AuthModal';
 import { ProductVisual } from './components/ProductVisual';
 import { StoreBackdrop } from './components/StoreBackdrop';
-import { ChristmasAtelierSection } from './components/ChristmasAtelierSection';
 import { LegalHubView } from './components/LegalHubView';
+import { SupportView } from './components/SupportView';
 import { CookieConsentBanner } from './components/CookieConsentBanner';
+import { isSupportHash } from './utils/support';
 import {
   COOKIE_CONSENT_KEY,
   DEFAULT_COOKIE_PREFERENCES,
@@ -106,19 +108,6 @@ import {
 
 const PAGE_SIZE = 18;
 const THEME_STORAGE_KEY = 'kova_direct_theme_v1';
-const CHRISTMAS_MODE_KEY = 'kova_christmas_mode_v1';
-
-function getInitialChristmasMode(): boolean {
-  if (typeof window === 'undefined') return true;
-  try {
-    const saved = window.localStorage.getItem(CHRISTMAS_MODE_KEY);
-    if (saved === 'false') return false;
-    if (saved === 'true') return true;
-  } catch {
-    // ignore storage restrictions
-  }
-  return true;
-}
 
 function isSellerHash(): boolean {
   if (typeof window === 'undefined') return false;
@@ -161,6 +150,9 @@ function getInitialRoute(): {
   }
   if (isSellerHash()) return { view: 'seller', productId: null, legalSection: 'privacy' };
   if (isCatalogHash()) return { view: 'catalog', productId: null, legalSection: 'privacy' };
+  if (isSupportHash(window.location.hash)) {
+    return { view: 'support', productId: null, legalSection: 'privacy' };
+  }
   const legalSec = parseLegalHash(window.location.hash);
   if (legalSec) return { view: 'legal', productId: null, legalSection: legalSec };
   const pid = parseProductHash(window.location.hash);
@@ -171,7 +163,6 @@ function getInitialRoute(): {
 export default function App() {
   const initialRoute = getInitialRoute();
   const [theme, setTheme] = useState<'light' | 'dark'>(getInitialTheme);
-  const [christmasMode, setChristmasMode] = useState<boolean>(getInitialChristmasMode);
   const [view, setView] = useState<StoreView>(initialRoute.view);
   const [legalSection, setLegalSection] = useState<LegalSectionId>(initialRoute.legalSection);
   const [previousView, setPreviousView] = useState<'storefront' | 'catalog'>('catalog');
@@ -230,6 +221,35 @@ export default function App() {
     )
   );
   const [cookieBannerManualOpen, setCookieBannerManualOpen] = useState(false);
+  const [installPromptEvent, setInstallPromptEvent] = useState<{
+    prompt: () => Promise<void>;
+    userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
+  } | null>(null);
+
+  useEffect(() => {
+    const handler = (e: Event) => {
+      e.preventDefault();
+      setInstallPromptEvent(
+        e as unknown as {
+          prompt: () => Promise<void>;
+          userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
+        }
+      );
+    };
+    window.addEventListener('beforeinstallprompt', handler);
+    return () => window.removeEventListener('beforeinstallprompt', handler);
+  }, []);
+
+  const handleInstallApp = async () => {
+    if (!installPromptEvent) return;
+    await installPromptEvent.prompt();
+    try {
+      await installPromptEvent.userChoice;
+    } catch {
+      // ignore dismissed choice errors
+    }
+    setInstallPromptEvent(null);
+  };
 
   const categoriesSectionRef = useRef<HTMLElement | null>(null);
 
@@ -325,18 +345,6 @@ export default function App() {
     setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
   };
 
-  const toggleChristmasMode = useCallback(() => {
-    setChristmasMode((prev) => {
-      const next = !prev;
-      try {
-        window.localStorage.setItem(CHRISTMAS_MODE_KEY, String(next));
-      } catch {
-        // ignore storage restrictions
-      }
-      return next;
-    });
-  }, []);
-
   const toggleWishlist = (productId: string) => {
     setWishlistIds((prev) => {
       const exists = prev.includes(productId);
@@ -365,6 +373,11 @@ export default function App() {
         setView('catalog');
         return;
       }
+      if (isSupportHash(window.location.hash)) {
+        setActiveProductId(null);
+        setView('support');
+        return;
+      }
       const nextLegal = parseLegalHash(window.location.hash);
       if (nextLegal) {
         setActiveProductId(null);
@@ -380,7 +393,11 @@ export default function App() {
       }
       setActiveProductId(null);
       setView((cur) =>
-        cur === 'seller' || cur === 'product' || cur === 'catalog' || cur === 'legal'
+        cur === 'seller' ||
+        cur === 'product' ||
+        cur === 'catalog' ||
+        cur === 'legal' ||
+        cur === 'support'
           ? 'storefront'
           : cur
       );
@@ -401,12 +418,16 @@ export default function App() {
     });
   }, []);
 
-  const navigateStoreView = (next: 'storefront' | 'catalog' | 'orders') => {
+  const navigateStoreView = (next: 'storefront' | 'catalog' | 'orders' | 'support') => {
     setActiveProductId(null);
     setView(next);
     if (next === 'catalog') {
       if (window.location.hash !== '#/catalog') {
         window.location.hash = '#/catalog';
+      }
+    } else if (next === 'support') {
+      if (window.location.hash !== '#/support') {
+        window.location.hash = '#/support';
       }
     } else {
       clearRouteHash();
@@ -728,7 +749,20 @@ export default function App() {
     }
 
     const isDirect = Boolean(directBuyItem);
-    const orderItems = directBuyItem ? [directBuyItem] : cart;
+    const rawOrderItems = directBuyItem ? [directBuyItem] : cart;
+    const orderItems = rawOrderItems.map((item) => {
+      const liveProduct = products.find((p) => p.id === item.productId);
+      if (!liveProduct) return item;
+      const safeQty = Math.max(1, Math.min(Math.max(1, liveProduct.stock), Math.round(item.quantity)));
+      const recomputedUnitPrice = computePackPrice(liveProduct.price, item.packOption);
+      return {
+        ...item,
+        name: liveProduct.name,
+        sku: liveProduct.sku,
+        unitPrice: recomputedUnitPrice,
+        quantity: safeQty,
+      };
+    });
     const summary = calculateCartSummary(orderItems, shippingConfig);
     const orderNumber = generateOrderNumber();
     const orderId = `${orderNumber.toLowerCase()}-${Date.now().toString(36)}`;
@@ -839,14 +873,25 @@ export default function App() {
   };
 
   const handleUpdateOrderStatus = async (order: OrderRecord, status: OrderStatus) => {
+    if (order.source === 'cloud' && user) {
+      await updateCloudOrderStatus(order.id, status);
+    }
     setOrders((prev) => {
       const next = prev.map((o) => (o.id === order.id ? { ...o, status } : o));
       saveLocalJson(STORAGE_KEYS.ORDERS, next);
       return next;
     });
-    if (order.source === 'cloud' && user) {
-      await updateCloudOrderStatus(order.id, status);
+  };
+
+  const handleDeleteOrder = async (order: OrderRecord) => {
+    if (order.source === 'cloud' && isAdmin) {
+      await deleteCloudOrder(order.id);
     }
+    setOrders((prev) => {
+      const next = prev.filter((o) => o.id !== order.id);
+      saveLocalJson(STORAGE_KEYS.ORDERS, next);
+      return next;
+    });
   };
 
   const handleSaveStoreSettings = async (next: StoreSettings) => {
@@ -914,6 +959,7 @@ export default function App() {
           onAddProduct={handleAddProduct}
           onDeleteProduct={handleDeleteProduct}
           onUpdateOrderStatus={handleUpdateOrderStatus}
+          onDeleteOrder={handleDeleteOrder}
           onSaveStoreSettings={handleSaveStoreSettings}
           onPreviewProduct={openProductPage}
         />
@@ -1075,7 +1121,6 @@ export default function App() {
         accentHex={backdropPrimaryAccent}
         secondaryHex={storeSettings.secondaryColor}
         backdropStyle={storeSettings.backdropStyle}
-        christmasMode={christmasMode}
         theme={theme}
       />
 
@@ -1092,10 +1137,10 @@ export default function App() {
         </div>
       )}
 
-      {/* Crisp 3-Zone Editorial Top Bar (GPU-promoted solid surface, zero backdrop-blur jank) */}
-      <header className="sticky top-0 z-40 transform-gpu border-b border-[#DDD6CA] bg-[#F7F2E8]/96 dark:border-[#2C2823] dark:bg-[#13110F]/96">
-        <div className="mx-auto flex h-16 max-w-[1280px] items-center justify-between gap-3 px-4 sm:px-6">
-          {/* Zone 1: Editorial Wordmark + Optional Custom Logo */}
+      {/* Clean 3-Zone Top Bar */}
+      <header className="sticky top-0 z-40 transform-gpu border-b border-[#ECECEF] bg-white/95 dark:border-[#1E1E22] dark:bg-[#0B0B0D]/95">
+        <div className="mx-auto flex h-16 max-w-[1280px] items-center justify-between gap-4 px-4 sm:px-6">
+          {/* Zone 1: Brand Wordmark */}
           <a
             href="#top"
             onClick={(e) => {
@@ -1103,90 +1148,96 @@ export default function App() {
               navigateStoreView('storefront');
             }}
             data-testid="store-brand-name"
-            className="inline-flex min-w-0 flex-1 items-center gap-2 font-display text-lg font-bold tracking-tight text-[#181411] sm:text-xl md:flex-none md:shrink-0 dark:text-[#F4EFE6]"
+            className="inline-flex min-w-0 flex-1 items-center gap-2 font-display text-lg font-bold tracking-tight text-[#111113] sm:text-xl md:flex-none md:shrink-0 dark:text-[#F4F4F6]"
           >
             {storeSettings.logoUrl && (
               <img
                 src={storeSettings.logoUrl}
                 alt={`${storeSettings.storeName} logo`}
-                className="h-8 w-8 shrink-0 rounded-lg border border-[#DDD6CA] object-cover dark:border-[#342F2A]"
+                className="h-7 w-7 shrink-0 rounded-lg object-cover"
               />
             )}
-            <span className="truncate md:max-w-[260px]">
+            <span className="truncate whitespace-nowrap md:max-w-[240px]">
               {storeSettings.storeName}
             </span>
           </a>
 
-          {/* Zone 2: Desktop Navigation (Seller Portal link visible ONLY to verified store owner) */}
+          {/* Zone 2: Minimal Single-Word Nav Links */}
           <nav
             aria-label="Primary navigation"
-            className="hidden items-center gap-7 text-sm font-medium text-[#615850] md:flex dark:text-[#ABA196]"
+            className="hidden items-center gap-8 text-sm font-medium text-[#64646E] md:flex dark:text-[#A1A1AA]"
           >
             <button
               type="button"
               onClick={() => navigateStoreView('storefront')}
               className={`border-b-2 py-1 transition-colors whitespace-nowrap shrink-0 ${
                 view === 'storefront'
-                  ? 'border-[var(--brand-primary)] text-[#181411] dark:text-[#F4EFE6]'
-                  : 'border-transparent hover:text-[#181411] dark:hover:text-[#F4EFE6]'
+                  ? 'border-[#111113] text-[#111113] dark:border-[#F4F4F6] dark:text-[#F4F4F6]'
+                  : 'border-transparent hover:text-[#111113] dark:hover:text-[#F4F4F6]'
               }`}
             >
-              Showroom
+              Home
             </button>
             <button
               type="button"
               onClick={() => navigateStoreView('catalog')}
               className={`border-b-2 py-1 transition-colors whitespace-nowrap shrink-0 ${
                 view === 'catalog' || view === 'product'
-                  ? 'border-[var(--brand-primary)] text-[#181411] dark:text-[#F4EFE6]'
-                  : 'border-transparent hover:text-[#181411] dark:hover:text-[#F4EFE6]'
+                  ? 'border-[#111113] text-[#111113] dark:border-[#F4F4F6] dark:text-[#F4F4F6]'
+                  : 'border-transparent hover:text-[#111113] dark:hover:text-[#F4F4F6]'
               }`}
             >
-              Categories
+              Shop
             </button>
             <button
               type="button"
               onClick={() => navigateStoreView('orders')}
               className={`border-b-2 py-1 transition-colors whitespace-nowrap shrink-0 ${
                 view === 'orders'
-                  ? 'border-[var(--brand-primary)] text-[#181411] dark:text-[#F4EFE6]'
-                  : 'border-transparent hover:text-[#181411] dark:hover:text-[#F4EFE6]'
+                  ? 'border-[#111113] text-[#111113] dark:border-[#F4F4F6] dark:text-[#F4F4F6]'
+                  : 'border-transparent hover:text-[#111113] dark:hover:text-[#F4F4F6]'
               }`}
             >
               Orders
+            </button>
+            <button
+              type="button"
+              data-testid="nav-support-link"
+              onClick={() => navigateStoreView('support')}
+              className={`border-b-2 py-1 transition-colors whitespace-nowrap shrink-0 ${
+                view === 'support'
+                  ? 'border-[#111113] text-[#111113] dark:border-[#F4F4F6] dark:text-[#F4F4F6]'
+                  : 'border-transparent hover:text-[#111113] dark:hover:text-[#F4F4F6]'
+              }`}
+            >
+              Help
             </button>
             {isAdmin && (
               <button
                 type="button"
                 data-testid="nav-seller-panel"
                 onClick={() => openSellerPortal(undefined)}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-[#2F4F44]/35 bg-[#2F4F44]/10 px-2.5 py-1 text-xs font-semibold text-[#2F4F44] transition-colors hover:bg-[#2F4F44] hover:text-white whitespace-nowrap shrink-0 dark:border-[#5D9B84]/40 dark:bg-[#2F4F44]/30 dark:text-[#9FD3BF] dark:hover:bg-[#2F4F44] dark:hover:text-white"
+                className="inline-flex items-center gap-1.5 rounded-full bg-[#2F4F44]/10 px-3 py-1 text-xs font-semibold text-[#2F4F44] transition-colors hover:bg-[#2F4F44] hover:text-white whitespace-nowrap shrink-0 dark:bg-[#2F4F44]/30 dark:text-[#9FD3BF] dark:hover:bg-[#2F4F44] dark:hover:text-white"
               >
                 <Shield className="h-3.5 w-3.5" />
-                <span>Seller Console</span>
+                <span>Seller</span>
               </button>
             )}
           </nav>
 
-          {/* Zone 3: Day/Dark Toggle + Account + Shopping Bag Actions */}
+          {/* Zone 3: Theme Icon + Account + Shopping Bag */}
           <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
               data-testid="theme-toggle-btn"
               onClick={toggleTheme}
               aria-label={theme === 'dark' ? 'Switch to Day Mode' : 'Switch to Dark Mode'}
-              className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border border-[#CEC5B6] bg-[#FFFEFA] px-2.5 text-xs font-semibold text-[#181411] transition-colors hover:border-[#181411] whitespace-nowrap sm:px-3 dark:border-[#342F2A] dark:bg-[#1B1916] dark:text-[#F4EFE6] dark:hover:border-[#6B6258]"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-[#E4E4E7] bg-white text-[#111113] transition-colors hover:border-[#111113] dark:border-[#27272A] dark:bg-[#141417] dark:text-[#F4F4F6] dark:hover:border-[#F4F4F6]"
             >
               {theme === 'dark' ? (
-                <>
-                  <Sun className="h-4 w-4 text-[#E5A93C]" />
-                  <span className="hidden sm:inline">Day</span>
-                </>
+                <Sun className="h-4 w-4 text-[#E5A93C]" />
               ) : (
-                <>
-                  <Moon className="h-4 w-4 text-[#524A43]" />
-                  <span className="hidden sm:inline">Dark</span>
-                </>
+                <Moon className="h-4 w-4 text-[#52525B]" />
               )}
             </button>
 
@@ -1195,22 +1246,22 @@ export default function App() {
                 type="button"
                 onClick={() => void handleSignOut()}
                 title={`Signed in as ${user.email}. Click to sign out.`}
-                className="inline-flex h-10 items-center gap-2 rounded-xl border border-[#CEC5B6] bg-[#FFFEFA] px-3 text-xs font-semibold text-[#181411] transition-colors hover:border-[#181411] whitespace-nowrap dark:border-[#342F2A] dark:bg-[#1B1916] dark:text-[#F4EFE6] dark:hover:border-[#6B6258]"
+                className="inline-flex h-9 items-center gap-1.5 rounded-full border border-[#E4E4E7] bg-white px-3 text-xs font-medium text-[#111113] transition-colors hover:border-[#111113] whitespace-nowrap dark:border-[#27272A] dark:bg-[#141417] dark:text-[#F4F4F6] dark:hover:border-[#F4F4F6]"
               >
-                <span className="hidden max-w-[105px] truncate sm:inline">
+                <span className="hidden max-w-[96px] truncate sm:inline">
                   {user.displayName || user.email?.split('@')[0]}
                 </span>
-                <LogOut className="h-3.5 w-3.5 text-[#615850] dark:text-[#ABA196]" />
+                <LogOut className="h-3.5 w-3.5 text-[#71717A] dark:text-[#A1A1AA]" />
               </button>
             ) : (
               <button
                 type="button"
                 data-testid="header-signin-btn"
                 onClick={() => setAuthOpen(true)}
-                className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-[#CEC5B6] bg-[#FFFEFA] px-3 text-xs font-semibold text-[#181411] transition-colors hover:border-[#181411] whitespace-nowrap sm:px-3.5 dark:border-[#342F2A] dark:bg-[#1B1916] dark:text-[#F4EFE6] dark:hover:border-[#6B6258]"
+                className="inline-flex h-9 items-center gap-1.5 rounded-full border border-[#E4E4E7] bg-white px-3.5 text-xs font-medium text-[#111113] transition-colors hover:border-[#111113] whitespace-nowrap dark:border-[#27272A] dark:bg-[#141417] dark:text-[#F4F4F6] dark:hover:border-[#F4F4F6]"
               >
                 <UserIcon className="h-3.5 w-3.5" />
-                <span>Sign In</span>
+                <span className="hidden sm:inline">Sign In</span>
               </button>
             )}
 
@@ -1221,16 +1272,11 @@ export default function App() {
                 setCartOpen(true);
               }}
               aria-label={`Open shopping bag with ${cartSummary.itemCount} items, total ${formatInr(cartSummary.total)}`}
-              className="inline-flex h-10 items-center gap-2 rounded-xl bg-[#181411] px-3 text-xs font-semibold text-white transition-colors hover:bg-[var(--brand-primary)] whitespace-nowrap shrink-0 sm:px-4 dark:bg-[#F4EFE6] dark:text-[#181411] dark:hover:bg-[var(--brand-primary)] dark:hover:text-white"
+              className="inline-flex h-9 items-center gap-1.5 rounded-full bg-[var(--brand-primary)] px-4 text-xs font-semibold text-white transition-colors hover:bg-[var(--brand-primary-hover)] whitespace-nowrap shrink-0"
             >
-              <ShoppingBag className="h-4 w-4" />
+              <ShoppingBag className="h-3.5 w-3.5" />
               <span>
                 Bag (<span className="font-mono tabular-nums">{cartSummary.itemCount}</span>)
-                {cartSummary.itemCount > 0 && (
-                  <span className="ml-1.5 hidden font-mono opacity-85 tabular-nums sm:inline">
-                    · {formatInr(cartSummary.total)}
-                  </span>
-                )}
               </span>
             </button>
           </div>
@@ -1240,137 +1286,88 @@ export default function App() {
       <main id="main-content" tabIndex={-1} className="flex-1 focus:outline-none">
         {view === 'storefront' && (
           <>
-            {/* Section 1: Bespoke Editorial Hero + Optional Interactive 3D Department Stage */}
-            <section className="mx-auto max-w-[1280px] px-4 pb-10 pt-6 sm:px-6 sm:pb-14 sm:pt-10 lg:pt-12">
+            {/* Section 1: Calm, Spacious Editorial Hero + Clean 3D Stage */}
+            <section className="mx-auto max-w-[1280px] px-4 pb-12 pt-8 sm:px-6 sm:pb-16 sm:pt-12 lg:pb-20 lg:pt-14">
               <div
                 className={
                   storeSettings.show3DShowroom
-                    ? 'grid grid-cols-1 items-stretch gap-7 lg:grid-cols-12 lg:gap-10'
-                    : 'mx-auto max-w-3xl text-center'
+                    ? 'grid grid-cols-1 items-center gap-10 lg:grid-cols-12 lg:gap-12'
+                    : 'mx-auto max-w-2xl py-10 text-center'
                 }
               >
-                {/* Editorial Column */}
+                {/* Clean Focal Copy — Zero Clutter */}
                 <div
                   className={
                     storeSettings.show3DShowroom
-                      ? 'flex flex-col justify-between lg:col-span-5'
+                      ? 'flex flex-col items-start lg:col-span-5'
                       : 'flex flex-col items-center'
                   }
                 >
-                  <div>
-                    <p
-                      data-testid="store-hero-eyebrow"
-                      className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[var(--brand-primary)]"
-                    >
-                      {storeSettings.heroEyebrow}
-                    </p>
-                    <h1
-                      data-testid="store-hero-headline"
-                      className="mt-3 text-[clamp(2.15rem,4.4vw,3.5rem)] font-bold leading-[1.04] tracking-tight text-[#181411] dark:text-[#F4EFE6]"
-                    >
-                      {storeSettings.heroHeadline}
-                    </h1>
-                    <p
-                      data-testid="store-hero-subheadline"
-                      className={`mt-4 text-sm leading-relaxed text-[#524A43] sm:text-[15px] dark:text-[#BEB5AA] ${
-                        storeSettings.show3DShowroom ? 'max-w-md' : 'mx-auto max-w-2xl'
-                      }`}
-                    >
-                      {storeSettings.heroSubheadline}
-                    </p>
+                  <p
+                    data-testid="store-hero-eyebrow"
+                    className="text-xs font-medium text-[#71717A] dark:text-[#A1A1AA]"
+                  >
+                    {storeSettings.heroEyebrow}
+                  </p>
+                  <h1
+                    data-testid="store-hero-headline"
+                    className="mt-3 text-[clamp(2.5rem,5vw,4rem)] font-bold leading-[1.03] tracking-tight text-[#111113] dark:text-[#F4F4F6]"
+                  >
+                    {storeSettings.heroHeadline}
+                  </h1>
+                  <p
+                    data-testid="store-hero-subheadline"
+                    className={`mt-4 text-base leading-relaxed text-[#52525B] dark:text-[#A1A1AA] ${
+                      storeSettings.show3DShowroom ? 'max-w-sm' : 'mx-auto max-w-lg'
+                    }`}
+                  >
+                    {storeSettings.heroSubheadline}
+                  </p>
 
-                    <div
-                      className={`mt-6 flex flex-wrap items-center gap-3 ${
-                        storeSettings.show3DShowroom ? '' : 'justify-center'
-                      }`}
+                  <div
+                    className={`mt-7 flex flex-wrap items-center gap-3 sm:mt-8 sm:gap-4 ${
+                      storeSettings.show3DShowroom ? '' : 'justify-center'
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => {
+                        categoriesSectionRef.current?.scrollIntoView({ behavior: 'smooth' });
+                      }}
+                      className="inline-flex h-11 items-center gap-2 rounded-full bg-[var(--brand-primary)] px-5 text-sm font-semibold text-white transition-colors hover:bg-[var(--brand-primary-hover)] sm:h-12 sm:px-7 whitespace-nowrap"
                     >
+                      <span>{storeSettings.heroCtaLabel}</span>
+                      <ArrowRight className="h-4 w-4" />
+                    </button>
+
+                    {isAdmin ? (
                       <button
                         type="button"
-                        onClick={() => {
-                          categoriesSectionRef.current?.scrollIntoView({ behavior: 'smooth' });
-                        }}
-                        className="inline-flex h-11 items-center gap-2 rounded-xl bg-[var(--brand-primary)] px-5 text-sm font-semibold text-white transition-colors hover:bg-[var(--brand-primary-hover)] whitespace-nowrap"
+                        onClick={() => openSellerPortal(undefined)}
+                        className="inline-flex h-12 items-center gap-1.5 rounded-full px-3 text-sm font-semibold text-[#2F4F44] transition-opacity hover:opacity-75 whitespace-nowrap dark:text-[#8CD6BC]"
                       >
-                        <span>{storeSettings.heroCtaLabel}</span>
-                        <ArrowRight className="h-4 w-4" />
+                        <Plus className="h-4 w-4" />
+                        <span>Seller Console</span>
                       </button>
-
-                      {isAdmin ? (
-                        <button
-                          type="button"
-                          onClick={() => openSellerPortal(undefined)}
-                          className="inline-flex h-11 items-center gap-1.5 rounded-xl border border-[#2F4F44] bg-[#2F4F44] px-5 text-sm font-semibold text-white transition-colors hover:bg-[#233C33] whitespace-nowrap"
-                        >
-                          <Plus className="h-4 w-4" />
-                          <span>Open Seller Console</span>
-                        </button>
-                      ) : !user ? (
-                        <button
-                          type="button"
-                          onClick={() => setAuthOpen(true)}
-                          className="inline-flex h-11 items-center rounded-xl border border-[#CEC5B6] bg-[#FFFEFA] px-5 text-sm font-semibold text-[#181411] transition-colors hover:border-[#181411] whitespace-nowrap dark:border-[#342F2A] dark:bg-[#1B1916] dark:text-[#F4EFE6] dark:hover:border-[#6B6258]"
-                        >
-                          Gmail Sign In
-                        </button>
-                      ) : null}
-                    </div>
-                  </div>
-
-                  {/* Interactive 10-Category 3D Stage Selector */}
-                  {storeSettings.show3DShowroom && (
-                    <div className="mt-7 border-t border-[#DDD6CA] pt-5 dark:border-[#2C2823]">
-                      <div className="flex items-center justify-between text-xs text-[#615850] dark:text-[#ABA196]">
-                        <span className="font-semibold text-[#181411] dark:text-[#F4EFE6]">
-                          Preview Category in 3D
-                        </span>
-                        <span className="max-w-[190px] truncate font-medium text-[var(--brand-primary)]">
-                          {activeShowroomDept.name}
-                        </span>
-                      </div>
-                      <div
-                        className="mt-3 grid grid-cols-2 gap-1.5 sm:grid-cols-5 lg:grid-cols-2"
-                        role="group"
-                        aria-label="3D showcase categories"
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => navigateStoreView('catalog')}
+                        className="inline-flex h-12 items-center px-2 text-sm font-medium text-[#52525B] underline decoration-[#D4D4D8] underline-offset-4 transition-colors hover:text-[#111113] hover:decoration-[#111113] whitespace-nowrap dark:text-[#A1A1AA] dark:hover:text-[#F4F4F6]"
                       >
-                        {DEPARTMENTS.map((dept) => {
-                          const active = showcaseCategory === dept.id;
-                          return (
-                            <button
-                              key={dept.id}
-                              type="button"
-                              onClick={() => handleSelectShowcaseCategory(dept.id)}
-                              className={`flex h-10 items-center justify-between rounded-xl border px-3 text-left text-xs font-medium transition-colors ${
-                                active
-                                  ? 'border-[#181411] bg-[#181411] text-white dark:border-[#F4EFE6] dark:bg-[#F4EFE6] dark:text-[#181411]'
-                                  : 'border-[#DDD6CA] bg-[#FFFEFA]/95 text-[#46403B] hover:border-[#181411]/40 hover:text-[#181411] dark:border-[#2F2B26] dark:bg-[#191714]/90 dark:text-[#BEB5AA] dark:hover:border-[#5D544B] dark:hover:text-[#F4EFE6]'
-                              }`}
-                            >
-                              <span className="truncate">{dept.shortName}</span>
-                              <span
-                                className={`ml-1.5 font-mono text-[10px] tabular-nums ${
-                                  active
-                                    ? 'text-white/75 dark:text-[#181411]/70'
-                                    : 'text-[#5C534B] dark:text-[#B8AFA4]'
-                                }`}
-                              >
-                                {String(dept.index).padStart(2, '0')}
-                              </span>
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  )}
+                        View all products
+                      </button>
+                    )}
+                  </div>
                 </div>
 
-                {/* Live Interactive 3D Showroom Right Column */}
+                {/* Clean Interactive 3D Stage */}
                 {storeSettings.show3DShowroom && (
                   <div className="lg:col-span-7">
                     <ProductShowroom3D
                       activeCategory={showcaseCategory}
                       onSelectCategory={handleSelectShowcaseCategory}
                       onShopDepartment={handleOpenCategory}
-                      christmasMode={christmasMode}
                       theme={theme}
                     />
                   </div>
@@ -1378,47 +1375,29 @@ export default function App() {
               </div>
             </section>
 
-            {/* Unique Christmas Atelier: Live Countdown, Interactive Gift Unwrap & Snow Toggle */}
-            <ChristmasAtelierSection
-              storeName={storeSettings.storeName}
-              christmasMode={christmasMode}
-              onToggleChristmasMode={toggleChristmasMode}
-              onExploreGifts={() => {
-                categoriesSectionRef.current?.scrollIntoView({ behavior: 'smooth' });
-              }}
-            />
-
-            {/* Section 2: 10 Curated Categories Editorial Gallery */}
+            {/* Section 2: Clean Photo-First 10 Categories Gallery */}
             <section
               ref={categoriesSectionRef}
               id="categories"
-              className="kova-defer-section mx-auto max-w-[1280px] scroll-mt-20 border-t border-[#DDD6CA]/90 px-4 py-12 sm:px-6 sm:py-16 dark:border-[#2C2823]"
+              className="kova-defer-section mx-auto max-w-[1280px] scroll-mt-20 border-t border-[#ECECEF] px-4 py-14 sm:px-6 sm:py-20 dark:border-[#1E1E22]"
             >
-              <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
-                <div>
-                  <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[var(--brand-primary)]">
-                    Department Directory
-                  </p>
-                  <h2 className="mt-1.5 text-3xl font-bold tracking-tight text-[#181411] sm:text-4xl dark:text-[#F4EFE6]">
-                    10 Signature Categories
-                  </h2>
-                  <p className="mt-2 max-w-xl text-sm leading-relaxed text-[#615850] dark:text-[#ABA196]">
-                    Select any category to inspect products, filter by price, or preview its 3D display on the studio turntable.
-                  </p>
-                </div>
-
-                <div className="flex items-center gap-2 font-mono text-xs text-[#615850] dark:text-[#ABA196]">
-                  <span>10 Categories</span>
-                  <span aria-hidden="true">·</span>
-                  <span className="font-semibold text-[#181411] tabular-nums dark:text-[#F4EFE6]">
-                    {products.filter((p) => p.isActive).length} Live Products
-                  </span>
-                </div>
+              <div className="flex items-baseline justify-between gap-4">
+                <h2 className="text-2xl font-bold tracking-tight text-[#111113] sm:text-3xl dark:text-[#F4F4F6]">
+                  Shop by Category
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => navigateStoreView('catalog')}
+                  className="inline-flex items-center gap-1 text-sm font-medium text-[#52525B] transition-colors hover:text-[#111113] whitespace-nowrap dark:text-[#A1A1AA] dark:hover:text-[#F4F4F6]"
+                >
+                  <span>View all</span>
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </button>
               </div>
 
               <div
                 data-testid="category-grid"
-                className="mt-8 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5"
+                className="mt-8 grid grid-cols-2 gap-x-4 gap-y-7 sm:grid-cols-3 sm:gap-x-5 lg:grid-cols-5 lg:gap-x-6 lg:gap-y-9"
               >
                 {DEPARTMENTS.map((dept) => {
                   const count = countForCategory(dept.id);
@@ -1426,80 +1405,45 @@ export default function App() {
                     <article
                       key={dept.id}
                       data-testid={`category-card-${dept.id}`}
-                      className="group flex flex-col overflow-hidden rounded-2xl border border-[#DDD6CA] bg-[#FFFEFA] transition-transform duration-200 hover:-translate-y-0.5 hover:border-[#181411]/35 hover:shadow-md dark:border-[#2F2B26] dark:bg-[#191714] dark:hover:border-[#524A42]"
+                      className="group flex flex-col"
                     >
                       <button
                         type="button"
                         onClick={() => handleOpenCategory(dept.id)}
-                        className="relative block w-full text-left"
+                        className="block w-full text-left"
                         aria-label={`Open ${dept.name} category`}
                       >
-                        <ProductVisual
-                          name={dept.name}
-                          sku={`CAT-${String(dept.index).padStart(2, '0')}`}
-                          categoryId={dept.id}
-                          image={dept.heroImage}
-                          unitLabel={
-                            count === 0
-                              ? 'Category Ready'
-                              : `${count} ${count === 1 ? 'Product' : 'Products'}`
-                          }
-                        />
-                        <span
-                          className="absolute left-3 top-3 inline-flex h-7 w-7 items-center justify-center rounded-lg font-mono text-[11px] font-bold text-white shadow-xs"
-                          style={{ backgroundColor: dept.accentHex }}
-                        >
-                          {String(dept.index).padStart(2, '0')}
-                        </span>
-                      </button>
-
-                      <div className="flex flex-1 flex-col justify-between p-4">
-                        <div>
-                          <h3 className="text-base font-bold leading-snug text-[#181411] dark:text-[#F4EFE6]">
-                            {dept.name}
-                          </h3>
-                          <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-[#615850] dark:text-[#ABA196]">
-                            {dept.tagline}
-                          </p>
+                        <div className="overflow-hidden rounded-2xl bg-[#F2F2F5] dark:bg-[#1A1A1E]">
+                          <ProductVisual
+                            name={dept.name}
+                            sku={`CAT-${String(dept.index).padStart(2, '0')}`}
+                            categoryId={dept.id}
+                            image={dept.heroImage}
+                            unitLabel=""
+                          />
                         </div>
-
-                        <div className="mt-4 flex flex-col gap-2 border-t border-[#EFE9DD] pt-3 dark:border-[#2C2823]">
-                          <div className="flex items-center justify-between gap-2">
-                            <button
-                              type="button"
-                              onClick={() => handleOpenCategory(dept.id)}
-                              className="inline-flex items-center gap-1 text-xs font-semibold text-[#181411] transition-colors hover:text-[var(--brand-primary)] dark:text-[#F4EFE6] dark:hover:text-[var(--brand-primary)]"
-                            >
-                              <span>{count > 0 ? `Shop (${count})` : 'Open Category'}</span>
-                              <ArrowRight className="h-3.5 w-3.5" />
-                            </button>
-
-                            {storeSettings.show3DShowroom && (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  handleSelectShowcaseCategory(dept.id);
-                                  window.scrollTo({ top: 0, behavior: 'auto' });
-                                }}
-                                className="rounded-lg bg-[#EFE9DD] px-2.5 py-1 text-[11px] font-semibold text-[#46403B] transition-colors hover:bg-[#181411] hover:text-white dark:bg-[#26221E] dark:text-[#C4BBB0] dark:hover:bg-[#F4EFE6] dark:hover:text-[#181411]"
-                              >
-                                3D View
-                              </button>
-                            )}
-                          </div>
-
-                          {isAdmin && (
-                            <button
-                              type="button"
-                              onClick={() => handleSellerQuickAdd(dept.id)}
-                              className="inline-flex h-9 w-full items-center justify-center gap-1 rounded-xl border border-[#2F4F44]/30 bg-[#F2F6F4] text-xs font-semibold text-[#2F4F44] transition-colors hover:bg-[#2F4F44] hover:text-white dark:border-[#4A7D6B]/40 dark:bg-[#1E2B26] dark:text-[#9FD3BF] dark:hover:bg-[#2F4F44] dark:hover:text-white"
-                            >
-                              <Plus className="h-3.5 w-3.5" />
-                              <span>Add Product</span>
-                            </button>
+                        <div className="mt-3 flex items-baseline justify-between gap-2">
+                          <h3 className="truncate font-sans text-sm font-semibold text-[#111113] transition-colors group-hover:text-[var(--brand-primary)] dark:text-[#F4F4F6]">
+                            {dept.shortName}
+                          </h3>
+                          {count > 0 && (
+                            <span className="shrink-0 font-mono text-[11px] text-[#71717A] tabular-nums dark:text-[#A1A1AA]">
+                              {count}
+                            </span>
                           )}
                         </div>
-                      </div>
+                      </button>
+
+                      {isAdmin && (
+                        <button
+                          type="button"
+                          onClick={() => handleSellerQuickAdd(dept.id)}
+                          className="mt-1.5 inline-flex w-fit items-center gap-1 text-[11px] font-medium text-[#2F4F44] hover:underline dark:text-[#8CD6BC]"
+                        >
+                          <Plus className="h-3 w-3" />
+                          <span>Add item</span>
+                        </button>
+                      )}
                     </article>
                   );
                 })}
@@ -1572,35 +1516,41 @@ export default function App() {
               </section>
             )}
 
-            {/* Section 4: Direct Storefront Promise */}
-            <section className="kova-defer-section mx-auto max-w-[1280px] border-t border-[#DDD6CA]/90 px-4 py-12 sm:px-6 sm:py-16 dark:border-[#2C2823]">
-              <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
-                <div className="rounded-2xl border border-[#DDD6CA] bg-[#FFFEFA]/95 p-6 dark:border-[#2F2B26] dark:bg-[#191714]/95">
-                  <ShieldCheck className="h-5 w-5 text-[var(--brand-primary)]" />
-                  <h3 className="mt-3 text-lg font-bold text-[#181411] dark:text-[#F4EFE6]">
-                    Factory-Sealed Direct
-                  </h3>
-                  <p className="mt-1.5 text-xs leading-relaxed text-[#5C534B] dark:text-[#B8AFA4]">
-                    Sealed essentials shipped with upfront INR pricing, zero hidden fees, and 48-hour transit damage replacement eligibility (with unboxing photo proof).
-                  </p>
+            {/* Section 4: Simple Open Trust Strip */}
+            <section className="kova-defer-section mx-auto max-w-[1280px] border-t border-[#ECECEF] px-4 py-12 sm:px-6 sm:py-14 dark:border-[#1E1E22]">
+              <div className="grid grid-cols-1 gap-8 sm:grid-cols-3">
+                <div className="flex items-start gap-3">
+                  <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-[#111113] dark:text-[#F4F4F6]" />
+                  <div>
+                    <h3 className="font-sans text-sm font-semibold text-[#111113] dark:text-[#F4F4F6]">
+                      Sealed &amp; Direct
+                    </h3>
+                    <p className="mt-0.5 text-xs text-[#71717A] dark:text-[#A1A1AA]">
+                      48-hour damage replacement.
+                    </p>
+                  </div>
                 </div>
-                <div className="rounded-2xl border border-[#DDD6CA] bg-[#FFFEFA]/95 p-6 dark:border-[#2F2B26] dark:bg-[#191714]/95">
-                  <Sparkles className="h-5 w-5 text-[#2F4F44] dark:text-[#7BB8A2]" />
-                  <h3 className="mt-3 text-lg font-bold text-[#181411] dark:text-[#F4EFE6]">
-                    One-Time Address Entry
-                  </h3>
-                  <p className="mt-1.5 text-xs leading-relaxed text-[#615850] dark:text-[#ABA196]">
-                    Enter your delivery details on your first order and {storeSettings.storeName} remembers them automatically for every repeat checkout.
-                  </p>
+                <div className="flex items-start gap-3">
+                  <Sparkles className="mt-0.5 h-5 w-5 shrink-0 text-[#111113] dark:text-[#F4F4F6]" />
+                  <div>
+                    <h3 className="font-sans text-sm font-semibold text-[#111113] dark:text-[#F4F4F6]">
+                      Pay at Doorstep
+                    </h3>
+                    <p className="mt-0.5 text-xs text-[#71717A] dark:text-[#A1A1AA]">
+                      Cash or online when delivered.
+                    </p>
+                  </div>
                 </div>
-                <div className="rounded-2xl border border-[#DDD6CA] bg-[#FFFEFA]/95 p-6 dark:border-[#2F2B26] dark:bg-[#191714]/95">
-                  <Box className="h-5 w-5 text-[#181411] dark:text-[#F4EFE6]" />
-                  <h3 className="mt-3 text-lg font-bold text-[#181411] dark:text-[#F4EFE6]">
-                    Interactive 3D Studio
-                  </h3>
-                  <p className="mt-1.5 text-xs leading-relaxed text-[#615850] dark:text-[#ABA196]">
-                    Rotate, explode, and light every department set right on your phone or desktop in Day or Dark studio lighting.
-                  </p>
+                <div className="flex items-start gap-3">
+                  <Box className="mt-0.5 h-5 w-5 shrink-0 text-[#111113] dark:text-[#F4F4F6]" />
+                  <div>
+                    <h3 className="font-sans text-sm font-semibold text-[#111113] dark:text-[#F4F4F6]">
+                      Interactive 3D
+                    </h3>
+                    <p className="mt-0.5 text-xs text-[#71717A] dark:text-[#A1A1AA]">
+                      Preview every category up close.
+                    </p>
+                  </div>
                 </div>
               </div>
             </section>
@@ -1742,78 +1692,101 @@ export default function App() {
             onBack={returnToStorefront}
           />
         )}
+
+        {view === 'support' && (
+          <SupportView
+            storeSettings={storeSettings}
+            defaultName={savedAddress?.customerName || user?.displayName || ''}
+            defaultEmail={user?.email || savedAddress?.customerEmail || ''}
+            onOpenOrders={() => navigateStoreView('orders')}
+            onOpenLegal={navigateLegalSection}
+            onBack={returnToStorefront}
+          />
+        )}
       </main>
 
-      {/* Clean Editorial Footer with Legal & Privacy Links */}
-      <footer className="border-t border-[#DDD6CA] bg-[#FFFEFA]/95 dark:border-[#2C2823] dark:bg-[#141210]/95">
-        <div className="mx-auto max-w-[1280px] space-y-5 px-4 py-8 text-xs text-[#5C534B] sm:px-6 dark:text-[#B8AFA4]">
+      {/* Clean Minimal Footer */}
+      <footer className="border-t border-[#ECECEF] bg-white dark:border-[#1E1E22] dark:bg-[#0B0B0D]">
+        <div className="mx-auto max-w-[1280px] space-y-5 px-4 py-8 text-xs text-[#71717A] sm:px-6 dark:text-[#A1A1AA]">
           <div className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex items-center gap-2">
               {storeSettings.logoUrl && (
                 <img
                   src={storeSettings.logoUrl}
                   alt={`${storeSettings.storeName} logo`}
-                  className="h-6 w-6 rounded-md border border-[#DDD6CA] object-cover dark:border-[#342F2A]"
+                  className="h-6 w-6 rounded-md object-cover"
                 />
               )}
-              <span className="font-display text-sm font-bold text-[#181411] dark:text-[#F4EFE6]">
+              <span className="font-display text-sm font-bold text-[#111113] dark:text-[#F4F4F6]">
                 {storeSettings.storeName}
               </span>
               <span aria-hidden="true">·</span>
               <span>{storeSettings.footerTagline}</span>
-              {storeSettings.supportContact && (
-                <>
-                  <span aria-hidden="true">·</span>
-                  <span className="font-mono text-[11px]">{storeSettings.supportContact}</span>
-                </>
-              )}
             </div>
             <div className="flex flex-wrap items-center gap-5">
               <button
                 type="button"
                 onClick={() => navigateStoreView('storefront')}
-                className="hover:text-[#181411] dark:hover:text-[#F4EFE6]"
+                className="hover:text-[#111113] dark:hover:text-[#F4F4F6]"
               >
-                3D Showroom
+                Home
               </button>
               <button
                 type="button"
                 onClick={() => navigateStoreView('catalog')}
-                className="hover:text-[#181411] dark:hover:text-[#F4EFE6]"
+                className="hover:text-[#111113] dark:hover:text-[#F4F4F6]"
               >
-                Categories
+                Shop
               </button>
               <button
                 type="button"
                 onClick={() => navigateStoreView('orders')}
-                className="hover:text-[#181411] dark:hover:text-[#F4EFE6]"
+                className="hover:text-[#111113] dark:hover:text-[#F4F4F6]"
               >
                 Orders
               </button>
+              <button
+                type="button"
+                data-testid="footer-support-link"
+                onClick={() => navigateStoreView('support')}
+                className="hover:text-[#111113] dark:hover:text-[#F4F4F6]"
+              >
+                Help
+              </button>
+              {installPromptEvent && (
+                <button
+                  type="button"
+                  data-testid="install-app-btn"
+                  onClick={() => void handleInstallApp()}
+                  className="rounded-full bg-[#111113] px-3 py-1 text-[11px] font-semibold text-white hover:bg-[#27272A] dark:bg-[#F4F4F6] dark:text-[#111113]"
+                >
+                  Install App
+                </button>
+              )}
               {isAdmin && (
                 <button
                   type="button"
                   onClick={() => openSellerPortal(undefined)}
-                  className="font-semibold text-[#2F4F44] hover:text-[#181411] dark:text-[#9FD3BF] dark:hover:text-[#F4EFE6]"
+                  className="font-semibold text-[#2F4F44] hover:text-[#111113] dark:text-[#9FD3BF] dark:hover:text-[#F4F4F6]"
                 >
-                  Seller Console
+                  Seller
                 </button>
               )}
               {user ? (
                 <button
                   type="button"
                   onClick={() => void handleSignOut()}
-                  className="font-semibold text-[#181411] hover:underline dark:text-[#F4EFE6]"
+                  className="font-medium text-[#111113] hover:underline dark:text-[#F4F4F6]"
                 >
-                  Sign out ({user.email})
+                  Sign out
                 </button>
               ) : (
                 <button
                   type="button"
                   onClick={() => setAuthOpen(true)}
-                  className="font-semibold text-[#181411] hover:underline dark:text-[#F4EFE6]"
+                  className="font-medium text-[#111113] hover:underline dark:text-[#F4F4F6]"
                 >
-                  Sign in with Gmail
+                  Sign in
                 </button>
               )}
             </div>
@@ -1821,7 +1794,7 @@ export default function App() {
 
           <nav
             aria-label="Legal and user rights"
-            className="flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-[#EAE2D6] pt-4 text-[11px] font-medium dark:border-[#2C2823]"
+            className="flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-[#F1F1F4] pt-4 text-[11px] dark:border-[#1E1E22]"
           >
             <button
               type="button"

@@ -5,9 +5,12 @@ export const DEPARTMENT_IMAGES: Partial<Record<CategoryId, string>> = {
   'food-beverages': '/assets/images/dept_food_beverage_1797308796888.jpg',
   'home-kitchen': '/assets/images/dept_home_kitchen_1797308796822.jpg',
   'beauty-grooming': '/assets/images/dept_beauty_grooming_1797308797553.jpg',
+  'baby-kids': '/assets/images/dept_baby_kids_studio_1797675601691.jpg',
+  'stationery-office': '/assets/images/dept_stationery_office_studio_1797675602502.jpg',
   'electronic-accessories': '/assets/images/dept_electronic_accessories_1797308797703.jpg',
   'fashion-accessories': '/assets/images/dept_fashion_fitness_1797308799686.jpg',
-  'sports-fitness': '/assets/images/dept_fashion_fitness_1797308799686.jpg',
+  'sports-fitness': '/assets/images/dept_sports_fitness_studio_1797675601091.jpg',
+  'pet-care': '/assets/images/dept_pet_care_studio_1797675600877.jpg',
 };
 
 export const CATEGORY_SKU_CODE: Record<CategoryId, string> = {
@@ -80,6 +83,7 @@ export const DEPARTMENTS: Department[] = [
     tagline: 'Gentle daily nutrition, skin care, and BPA-free feeding essentials.',
     accentHex: '#C27803',
     surfaceTint: '#F5EFE2',
+    heroImage: DEPARTMENT_IMAGES['baby-kids'],
     featured3DLabel: 'BPA-Free Bottle & Stacking Rings Set',
     featured3DSpec: 'Food-grade silicone & gentle baby care',
   },
@@ -91,6 +95,7 @@ export const DEPARTMENTS: Department[] = [
     tagline: 'Archival notebooks, precision desk tools, and clean workspace organizers.',
     accentHex: '#1D4ED8',
     surfaceTint: '#E9EEF6',
+    heroImage: DEPARTMENT_IMAGES['stationery-office'],
     featured3DLabel: 'Spiral Folio, Pen Cup & Desk Calculator',
     featured3DSpec: 'Heavyweight 120gsm stock & anodized metal',
   },
@@ -138,6 +143,7 @@ export const DEPARTMENTS: Department[] = [
     tagline: 'Nutritious kibble, enrichment toys, stainless bowls, and daily grooming care.',
     accentHex: '#0F766E',
     surfaceTint: '#E8F2F0',
+    heroImage: DEPARTMENT_IMAGES['pet-care'],
     featured3DLabel: 'Ceramic Pet Bowl, Chew Rope & Care Kit',
     featured3DSpec: 'Daily pet nutrition & durable pet gear',
   },
@@ -227,6 +233,7 @@ export const SAMPLE_CATALOG_PRODUCTS: Product[] = [
     isActive: true,
     nonReturnable: true,
     popularity: 640,
+    image: DEPARTMENT_IMAGES['baby-kids'],
   },
   {
     id: 'kd-stn-01',
@@ -242,6 +249,7 @@ export const SAMPLE_CATALOG_PRODUCTS: Product[] = [
     isActive: true,
     nonReturnable: true,
     popularity: 730,
+    image: DEPARTMENT_IMAGES['stationery-office'],
   },
   {
     id: 'kd-elc-01',
@@ -307,6 +315,7 @@ export const SAMPLE_CATALOG_PRODUCTS: Product[] = [
     isActive: true,
     nonReturnable: true,
     popularity: 805,
+    image: DEPARTMENT_IMAGES['pet-care'],
   },
 ];
 

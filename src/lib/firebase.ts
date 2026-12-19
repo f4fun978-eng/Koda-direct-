@@ -106,8 +106,10 @@ export function formatAuthError(error: unknown): string {
       return 'Email/Password sign-in needs to be enabled in Firebase Console (Authentication → Sign-in method → Email/Password), or use Continue with Google below.';
     case 'auth/popup-closed-by-user':
       return 'Google sign-in popup was closed before completing.';
+    case 'auth/too-many-requests':
+      return 'Too many sign-in attempts. Please wait a few minutes and try again.';
     default:
-      return error instanceof Error ? error.message : 'Unable to sign in right now.';
+      return 'Unable to sign in right now. Please try again.';
   }
 }
 

@@ -1,8 +1,9 @@
 import { useState } from 'react';
-import { Package, Receipt, Search, Truck } from 'lucide-react';
+import { MessageCircle, Package, Receipt, Search, Truck } from 'lucide-react';
 import type { User } from 'firebase/auth';
 import type { OrderRecord, OrderStatus } from '../types/store';
 import { extractFriendlyErrorMessage, formatInr } from '../utils/storeLogic';
+import { buildOrderHelpWhatsAppHref } from '../utils/support';
 import { InvoiceModal } from './InvoiceModal';
 
 interface OrdersViewProps {
@@ -226,6 +227,20 @@ export function OrdersView({
                       <Receipt className="h-3.5 w-3.5" />
                       <span>Invoice / Receipt</span>
                     </button>
+                    <a
+                      href={buildOrderHelpWhatsAppHref(
+                        storeName,
+                        order.orderNumber,
+                        order.status,
+                        order.paymentMethod
+                      )}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-[#2F4F44]/30 bg-[#F2F6F4] px-3 py-1.5 text-xs font-semibold text-[#2F4F44] transition-colors hover:bg-[#2F4F44] hover:text-white dark:border-[#6EC1A4]/30 dark:bg-[#172620] dark:text-[#8CC6B0] dark:hover:bg-[#2F4F44] dark:hover:text-white whitespace-nowrap"
+                    >
+                      <MessageCircle className="h-3.5 w-3.5" />
+                      <span>Get Help</span>
+                    </a>
                     {order.status === 'confirmed' && (
                       <button
                         type="button"

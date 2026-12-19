@@ -22,14 +22,14 @@ export class ErrorBoundary extends Component<Props, State> {
 
   render() {
     if (this.state.hasError) {
-      let friendly = this.state.message;
+      let friendly = 'An unexpected error occurred. Please reload the storefront and try again.';
       try {
-        const parsed = JSON.parse(this.state.message) as { error?: string; operationType?: string };
-        if (parsed.error) {
-          friendly = `Database ${parsed.operationType || 'request'} failed: ${parsed.error}`;
+        const parsed = JSON.parse(this.state.message) as { error?: string };
+        if (parsed.error && parsed.error.toLowerCase().includes('permission')) {
+          friendly = 'You do not have permission to perform this action. Please sign in and try again.';
         }
       } catch {
-        // Use plain message
+        // Keep friendly generic message
       }
 
       return (

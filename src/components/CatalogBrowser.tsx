@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import {
   Check,
+  ChevronDown,
   Flame,
   Heart,
   Minus,
@@ -11,7 +12,6 @@ import {
   Sparkles,
   Trash2,
   X,
-  Zap,
 } from 'lucide-react';
 import { DEPARTMENTS, getDepartmentById } from '../data/catalog';
 import type {
@@ -157,25 +157,17 @@ export function CatalogBrowser({
 
   return (
     <div className={standalone ? 'mx-auto max-w-[1280px] px-4 py-8 sm:px-6 sm:py-10' : ''}>
-      {/* Catalog Header + Search + Sort Bar */}
-      <div className="flex flex-col justify-between gap-4 md:flex-row md:items-end">
+      {/* Clean Catalog Header + Search + Sort */}
+      <div className="flex flex-col justify-between gap-4 md:flex-row md:items-center">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#C2412D] dark:text-[#E06852]">
-            10 Curated Departments
-          </p>
           {standalone ? (
-            <h1 className="mt-1 text-3xl font-bold tracking-tight text-[#181411] sm:text-4xl dark:text-[#F4EFE6]">
-              {activeDept ? activeDept.name : 'Shop by Category'}
+            <h1 className="text-3xl font-bold tracking-tight text-[#111113] sm:text-4xl dark:text-[#F4F4F6]">
+              {activeDept ? activeDept.name : 'All Products'}
             </h1>
           ) : (
-            <h2 className="mt-1 text-3xl font-bold tracking-tight text-[#181411] dark:text-[#F4EFE6]">
-              {activeDept ? activeDept.name : 'Shop by Category'}
+            <h2 className="text-2xl font-bold tracking-tight text-[#111113] sm:text-3xl dark:text-[#F4F4F6]">
+              {activeDept ? activeDept.name : 'Featured Products'}
             </h2>
-          )}
-          {activeDept && (
-            <p className="mt-1 max-w-xl text-xs leading-relaxed text-[#615850] dark:text-[#ABA196]">
-              {activeDept.tagline}
-            </p>
           )}
         </div>
 
@@ -188,31 +180,31 @@ export function CatalogBrowser({
               aria-label="Search products"
               value={searchQuery}
               onChange={(e) => onSearchChange(e.target.value)}
-              placeholder="Search items, category or SKU..."
-              className="h-10 w-full rounded-xl border border-[#CEC5B6] bg-[#FFFEFA] pl-9 pr-8 text-sm text-[#181411] placeholder:text-[#5C534B] focus:border-[#181411] focus:outline-none sm:w-72 dark:border-[#3A352F] dark:bg-[#1B1916] dark:text-[#F4EFE6] dark:placeholder:text-[#B8AFA4] dark:focus:border-[#E06852]"
+              placeholder="Search products..."
+              className="h-10 w-full rounded-full border border-[#E4E4E7] bg-white pl-9 pr-8 text-sm text-[#111113] placeholder:text-[#71717A] focus:border-[#111113] focus:outline-none sm:w-60 dark:border-[#27272A] dark:bg-[#141417] dark:text-[#F4F4F6] dark:placeholder:text-[#71717A] dark:focus:border-[#F4F4F6]"
             />
             {searchQuery && (
               <button
                 type="button"
                 onClick={() => onSearchChange('')}
                 aria-label="Clear search query"
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#615850] hover:text-[#181411] dark:text-[#ABA196] dark:hover:text-[#F4EFE6]"
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-[#71717A] hover:text-[#111113] dark:text-[#A1A1AA] dark:hover:text-[#F4F4F6]"
               >
                 <X className="h-3.5 w-3.5" />
               </button>
             )}
           </div>
 
-          {onToggleSavedOnly && (
+          {standalone && onToggleSavedOnly && (
             <button
               type="button"
               data-testid="catalog-saved-filter-btn"
               aria-pressed={savedOnly}
               onClick={() => onToggleSavedOnly(!savedOnly)}
-              className={`inline-flex h-10 items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold transition-colors whitespace-nowrap ${
+              className={`inline-flex h-10 items-center gap-1.5 rounded-full border px-3.5 text-xs font-medium transition-colors whitespace-nowrap ${
                 savedOnly
                   ? 'border-[var(--brand-primary)] bg-[var(--brand-primary)] text-white'
-                  : 'border-[#CEC5B6] bg-[#FFFEFA] text-[#181411] hover:border-[#181411] dark:border-[#3A352F] dark:bg-[#1B1916] dark:text-[#F4EFE6] dark:hover:border-[#6B6258]'
+                  : 'border-[#E4E4E7] bg-white text-[#111113] hover:border-[#111113] dark:border-[#27272A] dark:bg-[#141417] dark:text-[#F4F4F6]'
               }`}
             >
               <Heart className={`h-3.5 w-3.5 ${savedOnly ? 'fill-current' : ''}`} />
@@ -220,19 +212,25 @@ export function CatalogBrowser({
             </button>
           )}
 
-          <select
-            aria-label="Sort products"
-            data-testid="catalog-sort-select"
-            value={sortBy}
-            onChange={(e) => onSortChange(e.target.value as SortOption)}
-            className="h-10 rounded-xl border border-[#CEC5B6] bg-[#FFFEFA] px-3 text-sm text-[#181411] focus:border-[#181411] focus:outline-none dark:border-[#3A352F] dark:bg-[#1B1916] dark:text-[#F4EFE6] dark:focus:border-[#E06852]"
-          >
-            <option value="popular">Most Popular</option>
-            <option value="featured">Featured First</option>
-            <option value="price-asc">Price: Low to High</option>
-            <option value="price-desc">Price: High to Low</option>
-            <option value="name-asc">Name: A to Z</option>
-          </select>
+          <div className="relative">
+            <select
+              aria-label="Sort products"
+              data-testid="catalog-sort-select"
+              value={sortBy}
+              onChange={(e) => onSortChange(e.target.value as SortOption)}
+              className="h-10 appearance-none rounded-full border border-[#E4E4E7] bg-white pl-4 pr-9 text-sm text-[#111113] focus:border-[#111113] focus:outline-none dark:border-[#27272A] dark:bg-[#141417] dark:text-[#F4F4F6] dark:focus:border-[#F4F4F6]"
+            >
+              <option value="popular">Popular</option>
+              <option value="featured">Featured</option>
+              <option value="price-asc">Price: Low–High</option>
+              <option value="price-desc">Price: High–Low</option>
+              <option value="name-asc">Name: A–Z</option>
+            </select>
+            <ChevronDown
+              className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#71717A] dark:text-[#A1A1AA]"
+              aria-hidden="true"
+            />
+          </div>
         </div>
       </div>
 
@@ -560,70 +558,7 @@ export function CatalogBrowser({
               </label>
             </div>
           </aside>
-        ) : (
-          <div className="space-y-2.5">
-            <div
-              className="flex items-center gap-1.5 overflow-x-auto pb-1"
-              role="tablist"
-              aria-label="Filter catalog by category"
-            >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={selectedCategory === 'all'}
-              onClick={() => onSelectCategory('all')}
-              className={`rounded-xl px-3.5 py-2 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
-                selectedCategory === 'all'
-                  ? 'bg-[#181411] text-white dark:bg-[#F4EFE6] dark:text-[#181411]'
-                  : 'bg-[#EAE2D6] text-[#46403B] hover:bg-[#DDD4C5] hover:text-[#181411] dark:bg-[#23201C] dark:text-[#BEB5AA] dark:hover:bg-[#2E2A25] dark:hover:text-[#F4EFE6]'
-              }`}
-            >
-              All ({activeProductsCount})
-            </button>
-            {DEPARTMENTS.map((dept) => {
-              const active = selectedCategory === dept.id;
-              return (
-                <button
-                  key={dept.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  onClick={() => onSelectCategory(dept.id)}
-                  className={`rounded-xl px-3.5 py-2 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
-                    active
-                      ? 'bg-[#181411] text-white dark:bg-[#F4EFE6] dark:text-[#181411]'
-                      : 'bg-[#EAE2D6] text-[#46403B] hover:bg-[#DDD4C5] hover:text-[#181411] dark:bg-[#23201C] dark:text-[#BEB5AA] dark:hover:bg-[#2E2A25] dark:hover:text-[#F4EFE6]'
-                  }`}
-                >
-                  {dept.index}. {dept.shortName}
-                </button>
-              );
-            })}
-            </div>
-
-            {onPopularityFilterChange && (
-              <div className="flex flex-wrap items-center gap-1.5">
-                {POPULARITY_OPTIONS.map((opt) => {
-                  const active = popularityFilter === opt.id;
-                  return (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      onClick={() => onPopularityFilterChange(opt.id)}
-                      className={`rounded-lg px-2.5 py-1 text-xs font-medium transition-colors ${
-                        active
-                          ? 'bg-[var(--brand-primary)] text-white'
-                          : 'bg-[#F3EEE4] text-[#46403B] hover:bg-[#E7DFD2] dark:bg-[#211E1A] dark:text-[#BEB5AA]'
-                      }`}
-                    >
-                      {opt.label}
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-        )}
+        ) : null}
 
         {/* Product Results Column */}
         <div className={standalone ? 'lg:col-span-9' : ''}>
@@ -707,28 +642,28 @@ export function CatalogBrowser({
             </div>
           )}
 
-          <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-[#615850] dark:text-[#ABA196]">
-            <span>
-              Showing{' '}
-              <strong
-                data-testid="catalog-result-count"
-                className="font-mono text-[#181411] tabular-nums dark:text-[#F4EFE6]"
-              >
-                {displayedProducts.length}
-              </strong>{' '}
-              of{' '}
-              <strong className="font-mono text-[#181411] tabular-nums dark:text-[#F4EFE6]">
-                {filteredProducts.length}
-              </strong>{' '}
-              products
-            </span>
-            <span>
-              {freeShippingThreshold <= 0
-                ? 'Free standard shipping on all orders'
-                : `Free standard shipping on orders over ${formatInr(freeShippingThreshold)}`}{' '}
-              · Cash on Delivery supported
-            </span>
-          </div>
+          {standalone && (
+            <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-[#71717A] dark:text-[#A1A1AA]">
+              <span>
+                <strong
+                  data-testid="catalog-result-count"
+                  className="font-mono text-[#111113] tabular-nums dark:text-[#F4F4F6]"
+                >
+                  {displayedProducts.length}
+                </strong>{' '}
+                of{' '}
+                <strong className="font-mono text-[#111113] tabular-nums dark:text-[#F4F4F6]">
+                  {filteredProducts.length}
+                </strong>{' '}
+                items
+              </span>
+              <span>
+                {freeShippingThreshold <= 0
+                  ? 'Free delivery on all orders'
+                  : `Free delivery over ${formatInr(freeShippingThreshold)}`}
+              </span>
+            </div>
+          )}
 
           {displayedProducts.length === 0 ? (
             <div className="mt-6 rounded-2xl border border-[#DDD6CA] bg-[#FFFEFA]/95 px-6 py-14 text-center dark:border-[#2F2B26] dark:bg-[#191714]/95">
@@ -808,9 +743,9 @@ export function CatalogBrowser({
                 return (
                   <article
                     key={product.id}
-                    className="group flex flex-col overflow-hidden rounded-2xl border border-[#DDD6CA] bg-[#FFFEFA] transition-transform duration-200 hover:-translate-y-0.5 hover:shadow-md dark:border-[#2F2B26] dark:bg-[#191714] dark:hover:border-[#49423B]"
+                    className="group flex flex-col"
                   >
-                    <div className="relative">
+                    <div className="relative overflow-hidden rounded-2xl bg-[#F2F2F5] dark:bg-[#1A1A1E]">
                       <button
                         type="button"
                         onClick={() => onInspectProduct(product)}
@@ -833,37 +768,21 @@ export function CatalogBrowser({
                           aria-label={isSaved ? `Remove ${product.name} from saved` : `Save ${product.name} to wishlist`}
                           aria-pressed={isSaved}
                           onClick={() => onToggleWishlist(product.id)}
-                          className={`absolute right-3 top-3 inline-flex h-9 w-9 items-center justify-center rounded-xl border shadow-xs transition-colors ${
+                          className={`absolute right-3 top-3 inline-flex h-8 w-8 items-center justify-center rounded-full shadow-sm transition-colors ${
                             isSaved
-                              ? 'border-[#C2412D] bg-[#C2412D] text-white'
-                              : 'border-[#DDD6CA] bg-[#FFFEFA]/95 text-[#615850] hover:border-[#C2412D] hover:text-[#C2412D] dark:border-[#342F2A] dark:bg-[#191714]/95 dark:text-[#ABA196] dark:hover:text-[#E86D57]'
+                              ? 'bg-[#111113] text-white dark:bg-[#F4F4F6] dark:text-[#111113]'
+                              : 'bg-white/90 text-[#52525B] hover:text-[#111113] dark:bg-[#141417]/90 dark:text-[#A1A1AA] dark:hover:text-white'
                           }`}
                         >
-                          <Heart className={`h-4 w-4 ${isSaved ? 'fill-current' : ''}`} />
+                          <Heart className={`h-3.5 w-3.5 ${isSaved ? 'fill-current' : ''}`} />
                         </button>
                       )}
                     </div>
 
-                    <div className="flex flex-1 flex-col justify-between p-5">
+                    <div className="mt-3.5 flex flex-1 flex-col justify-between">
                       <div>
-                        <div className="flex flex-wrap items-center justify-between gap-1.5 text-[11px] font-medium text-[#615850] dark:text-[#ABA196]">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <span>{dept.shortName}</span>
-                            {((product.popularity ?? 0) >= 850 || product.featured) && (
-                              <>
-                                <span aria-hidden="true">·</span>
-                                <span className="font-semibold text-[#2F4F44] dark:text-[#7BB8A2]">
-                                  {(product.popularity ?? 0) >= 850 ? 'Popular' : 'Featured'}
-                                </span>
-                              </>
-                            )}
-                            {product.stock <= 25 && product.stock > 0 && (
-                              <>
-                                <span aria-hidden="true">·</span>
-                                <span className="text-[#C2412D] dark:text-[#E06852]">Low Stock</span>
-                              </>
-                            )}
-                          </div>
+                        <div className="flex items-center justify-between gap-2 text-[11px] font-medium text-[#71717A] dark:text-[#A1A1AA]">
+                          <span>{dept.shortName}</span>
                           {isAdmin && onDeleteProduct && (
                             confirmDeleteId === product.id ? (
                               <div className="inline-flex items-center gap-1">
@@ -879,14 +798,14 @@ export function CatalogBrowser({
                                       setConfirmDeleteId(null);
                                     }
                                   }}
-                                  className="rounded-md bg-[#C2412D] px-2 py-0.5 text-[10px] font-semibold text-white hover:bg-[#A13221]"
+                                  className="rounded-md bg-[#C2412D] px-2 py-0.5 text-[10px] font-semibold text-white"
                                 >
                                   {deletingId === product.id ? '...' : 'Confirm'}
                                 </button>
                                 <button
                                   type="button"
                                   onClick={() => setConfirmDeleteId(null)}
-                                  className="rounded-md px-1.5 py-0.5 text-[10px] font-medium text-[#615850] hover:text-[#181411] dark:text-[#ABA196]"
+                                  className="px-1 text-[10px] text-[#71717A]"
                                 >
                                   Cancel
                                 </button>
@@ -896,7 +815,7 @@ export function CatalogBrowser({
                                 type="button"
                                 onClick={() => setConfirmDeleteId(product.id)}
                                 aria-label={`Delete ${product.name}`}
-                                className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-semibold text-[#C2412D] hover:bg-[#FDF2F0] dark:text-[#E86D57] dark:hover:bg-[#2B1B18]"
+                                className="inline-flex items-center gap-1 text-[11px] font-medium text-[#C2412D] hover:underline dark:text-[#F29C8B]"
                               >
                                 <Trash2 className="h-3 w-3" />
                                 <span>Delete</span>
@@ -908,102 +827,82 @@ export function CatalogBrowser({
                         <button
                           type="button"
                           onClick={() => onInspectProduct(product)}
-                          className="mt-1.5 block text-left text-base font-bold text-[#181411] transition-colors hover:text-[#C2412D] dark:text-[#F4EFE6] dark:hover:text-[#E06852]"
+                          className="mt-1 block text-left font-sans text-base font-semibold leading-snug text-[#111113] transition-colors group-hover:text-[var(--brand-primary)] dark:text-[#F4F4F6]"
                         >
                           {product.name}
                         </button>
-
-                        <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-[#615850] dark:text-[#ABA196]">
-                          {product.description}
-                        </p>
                       </div>
 
-                      <div className="mt-4 space-y-3 border-t border-[#EFE9DD] pt-3.5 dark:border-[#2C2823]">
-                        <div className="flex items-baseline justify-between gap-2">
-                          <div className="flex flex-wrap items-baseline gap-1.5">
-                            <span className="font-mono text-base font-bold text-[#181411] tabular-nums dark:text-[#F4EFE6]">
-                              {formatInr(product.price)}
-                            </span>
-                            {(() => {
-                              const disc = calculateDiscount(product.originalPrice, product.price);
-                              return disc.hasDiscount && product.originalPrice ? (
-                                <>
-                                  <span className="font-mono text-xs text-[#5C534B] line-through tabular-nums dark:text-[#B8AFA4]">
-                                    {formatInr(product.originalPrice)}
-                                  </span>
-                                  <span className="font-mono text-[11px] font-bold text-[#2F4F44] dark:text-[#6EC1A4]">
-                                    {disc.discountPercent}% OFF
-                                  </span>
-                                </>
-                              ) : null;
-                            })()}
-                          </div>
-                          <span className="text-[11px] text-[#5C534B] whitespace-nowrap dark:text-[#B8AFA4]">
-                            {outOfStock ? 'Sold out' : `${product.stock} in stock`}
+                      <div className="mt-2.5 flex items-center justify-between gap-3">
+                        <div className="flex flex-wrap items-baseline gap-1.5">
+                          <span className="font-mono text-sm font-bold text-[#111113] tabular-nums dark:text-[#F4F4F6]">
+                            {formatInr(product.price)}
                           </span>
+                          {(() => {
+                            const disc = calculateDiscount(product.originalPrice, product.price);
+                            return disc.hasDiscount && product.originalPrice ? (
+                              <>
+                                <span className="font-mono text-xs text-[#71717A] line-through tabular-nums dark:text-[#71717A]">
+                                  {formatInr(product.originalPrice)}
+                                </span>
+                                <span className="text-[11px] font-semibold text-[#2F4F44] dark:text-[#8CD6BC]">
+                                  {disc.discountPercent}% off
+                                </span>
+                              </>
+                            ) : null;
+                          })()}
                         </div>
 
-                        <div className="grid grid-cols-2 gap-2">
-                          {standardCartItem ? (
-                            <div className="inline-flex h-10 items-center justify-between rounded-xl border border-[#181411] bg-[#181411] text-white dark:border-[#F4EFE6] dark:bg-[#F4EFE6] dark:text-[#181411]">
-                              <button
-                                type="button"
-                                onClick={() => onUpdateQty(product.id, defaultPack, -1)}
-                                aria-label={`Decrease ${product.name} quantity in bag`}
-                                className="inline-flex h-10 w-9 items-center justify-center rounded-l-xl hover:bg-white/15 dark:hover:bg-black/10"
-                              >
-                                <Minus className="h-3.5 w-3.5" />
-                              </button>
-                              <span className="text-center font-mono text-xs font-semibold tabular-nums">
-                                {standardCartItem.quantity}
-                              </span>
-                              <button
-                                type="button"
-                                disabled={standardCartItem.quantity >= product.stock}
-                                onClick={() => onUpdateQty(product.id, defaultPack, 1)}
-                                aria-label={`Increase ${product.name} quantity in bag`}
-                                className="inline-flex h-10 w-9 items-center justify-center rounded-r-xl hover:bg-white/15 disabled:opacity-40 dark:hover:bg-black/10"
-                              >
-                                <Plus className="h-3.5 w-3.5" />
-                              </button>
-                            </div>
-                          ) : (
+                        {standardCartItem ? (
+                          <div className="inline-flex h-9 items-center rounded-full bg-[#111113] text-white dark:bg-[#F4F4F6] dark:text-[#111113]">
                             <button
                               type="button"
-                              disabled={outOfStock}
-                              onClick={() => onAddToCart(product)}
-                              aria-label={`Add ${product.name} to bag`}
-                              className={`inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border px-3 text-xs font-semibold transition-colors whitespace-nowrap ${
-                                isAdded
-                                  ? 'border-[#2F4F44] bg-[#2F4F44] text-white'
-                                  : 'border-[#181411] bg-[#FFFEFA] text-[#181411] hover:bg-[#181411] hover:text-white disabled:border-[#D4CCC0] disabled:text-[#5C534B] dark:border-[#F4EFE6] dark:bg-[#191714] dark:text-[#F4EFE6] dark:hover:bg-[#F4EFE6] dark:hover:text-[#181411] dark:disabled:border-[#322E29] dark:disabled:text-[#B8AFA4]'
-                              }`}
+                              onClick={() => onUpdateQty(product.id, defaultPack, -1)}
+                              aria-label={`Decrease ${product.name} quantity in bag`}
+                              className="inline-flex h-9 w-8 items-center justify-center rounded-l-full hover:bg-white/15 dark:hover:bg-black/10"
                             >
-                              {isAdded ? (
-                                <>
-                                  <Check className="h-3.5 w-3.5" />
-                                  <span>Added</span>
-                                </>
-                              ) : (
-                                <>
-                                  <Plus className="h-3.5 w-3.5" />
-                                  <span>Add to Bag</span>
-                                </>
-                              )}
+                              <Minus className="h-3 w-3" />
                             </button>
-                          )}
-
+                            <span className="min-w-[20px] text-center font-mono text-xs font-semibold tabular-nums">
+                              {standardCartItem.quantity}
+                            </span>
+                            <button
+                              type="button"
+                              disabled={standardCartItem.quantity >= product.stock}
+                              onClick={() => onUpdateQty(product.id, defaultPack, 1)}
+                              aria-label={`Increase ${product.name} quantity in bag`}
+                              className="inline-flex h-9 w-8 items-center justify-center rounded-r-full hover:bg-white/15 disabled:opacity-40 dark:hover:bg-black/10"
+                            >
+                              <Plus className="h-3 w-3" />
+                            </button>
+                          </div>
+                        ) : (
                           <button
                             type="button"
                             disabled={outOfStock}
-                            onClick={() => onBuyNow(product)}
-                            aria-label={`Buy ${product.name} now`}
-                            className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl bg-[var(--brand-primary)] px-3 text-xs font-semibold text-white transition-colors hover:bg-[var(--brand-primary-hover)] disabled:cursor-not-allowed disabled:bg-[#D4CCC0] whitespace-nowrap dark:disabled:bg-[#322E29] dark:disabled:text-[#B8AFA4]"
+                            onClick={() => onAddToCart(product)}
+                            aria-label={`Add ${product.name} to bag`}
+                            className={`inline-flex h-9 shrink-0 items-center justify-center gap-1 rounded-full px-4 text-xs font-semibold transition-colors whitespace-nowrap ${
+                              isAdded
+                                ? 'bg-[#2F4F44] text-white'
+                                : 'border border-[#111113] bg-transparent text-[#111113] hover:bg-[#111113] hover:text-white disabled:border-[#D4D4D8] disabled:text-[#A1A1AA] dark:border-[#F4F4F6] dark:text-[#F4F4F6] dark:hover:bg-[#F4F4F6] dark:hover:text-[#111113]'
+                            }`}
                           >
-                            <Zap className="h-3.5 w-3.5 fill-current" />
-                            <span>{outOfStock ? 'Sold Out' : 'Buy Now'}</span>
+                            {isAdded ? (
+                              <>
+                                <Check className="h-3.5 w-3.5" />
+                                <span>Added</span>
+                              </>
+                            ) : outOfStock ? (
+                              <span>Sold Out</span>
+                            ) : (
+                              <>
+                                <Plus className="h-3.5 w-3.5" />
+                                <span>Add</span>
+                              </>
+                            )}
                           </button>
-                        </div>
+                        )}
                       </div>
                     </div>
                   </article>

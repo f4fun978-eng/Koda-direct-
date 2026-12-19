@@ -15,7 +15,7 @@ import {
 } from '../three/productModels';
 
 type CameraPreset = 'studio' | 'front' | 'top';
-type LightingPreset = 'daylight' | 'warm' | 'noir' | 'holiday';
+type LightingPreset = 'daylight' | 'warm' | 'noir';
 
 const CAMERA_PRESETS: Record<
   CameraPreset,
@@ -44,16 +44,16 @@ const LIGHTING_PRESETS: Record<
 > = {
   daylight: {
     label: 'Daylight',
-    bg: 0xeee8dc,
-    floor: 0xe6dfd2,
-    hemiSky: 0xfff6ea,
-    hemiGround: 0xb7a692,
-    hemiIntensity: 0.56,
-    keyColor: 0xfff2dc,
+    bg: 0xf1f1f3,
+    floor: 0xe8e8ec,
+    hemiSky: 0xffffff,
+    hemiGround: 0xbcbcc4,
+    hemiIntensity: 0.62,
+    keyColor: 0xfff8ef,
     keyIntensity: 1.72,
     rimColor: 0xf4f8ff,
-    rimIntensity: 0.72,
-    exposure: 0.84,
+    rimIntensity: 0.78,
+    exposure: 0.86,
   },
   warm: {
     label: 'Warm',
@@ -70,27 +70,14 @@ const LIGHTING_PRESETS: Record<
   },
   noir: {
     label: 'Noir',
-    bg: 0x15181d,
-    floor: 0x191d23,
-    hemiSky: 0x8aa8d0,
-    hemiGround: 0x22262e,
-    hemiIntensity: 0.48,
-    keyColor: 0xfff0da,
+    bg: 0x141417,
+    floor: 0x1a1a1f,
+    hemiSky: 0x9ab0d0,
+    hemiGround: 0x22222a,
+    hemiIntensity: 0.5,
+    keyColor: 0xfff4e4,
     keyIntensity: 2.2,
     rimColor: 0x99c2ff,
-    rimIntensity: 1.48,
-    exposure: 0.94,
-  },
-  holiday: {
-    label: 'Holiday',
-    bg: 0x0f1f19,
-    floor: 0x13261f,
-    hemiSky: 0xffe6bd,
-    hemiGround: 0x1a342a,
-    hemiIntensity: 0.52,
-    keyColor: 0xffd18a,
-    keyIntensity: 2.18,
-    rimColor: 0xd8ecff,
     rimIntensity: 1.48,
     exposure: 0.94,
   },
@@ -101,7 +88,6 @@ interface ProductShowroom3DProps {
   onSelectCategory: (id: CategoryId) => void;
   onShopDepartment: (id: CategoryId) => void;
   compact?: boolean;
-  christmasMode?: boolean;
   theme?: 'light' | 'dark';
 }
 
@@ -110,33 +96,29 @@ export const ProductShowroom3D = memo(function ProductShowroom3D({
   onSelectCategory,
   onShopDepartment,
   compact = false,
-  christmasMode = false,
   theme = 'light',
 }: ProductShowroom3DProps) {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const [cameraPreset, setCameraPreset] = useState<CameraPreset>('studio');
   const [lightingPreset, setLightingPreset] = useState<LightingPreset>(
-    christmasMode ? 'holiday' : theme === 'dark' ? 'noir' : 'daylight'
+    theme === 'dark' ? 'noir' : 'daylight'
   );
   const [explodeLevel, setExplodeLevel] = useState(0);
   const [autoSpin, setAutoSpin] = useState(true);
-  const [dockCollapsed, setDockCollapsed] = useState(false);
+  const [dockCollapsed, setDockCollapsed] = useState(true);
   const [webglUnavailable, setWebglUnavailable] = useState(false);
 
   const activeCategoryRef = useRef<CategoryId>(activeCategory);
   const autoSpinRef = useRef(autoSpin);
   const explodeTargetRef = useRef(explodeLevel / 100);
-  const christmasModeRef = useRef(christmasMode);
   const switchModelRef = useRef<((id: CategoryId) => void) | null>(null);
   const setCameraTargetRef = useRef<((preset: CameraPreset) => void) | null>(null);
   const setLightingTargetRef = useRef<((preset: LightingPreset) => void) | null>(null);
-  const setSnowVisibleRef = useRef<((visible: boolean) => void) | null>(null);
   const requestRenderRef = useRef<(() => void) | null>(null);
 
   activeCategoryRef.current = activeCategory;
   autoSpinRef.current = autoSpin;
   explodeTargetRef.current = explodeLevel / 100;
-  christmasModeRef.current = christmasMode;
 
   // Keyboard shortcut 'H' for Cinema / Zen Mode (zero occlusion)
   useEffect(() => {
@@ -168,16 +150,8 @@ export const ProductShowroom3D = memo(function ProductShowroom3D({
   }, [cameraPreset]);
 
   useEffect(() => {
-    setLightingPreset((cur) => {
-      if (christmasMode) return 'holiday';
-      if (cur === 'holiday') return theme === 'dark' ? 'noir' : 'daylight';
-      return theme === 'dark' ? 'noir' : 'daylight';
-    });
-  }, [theme, christmasMode]);
-
-  useEffect(() => {
-    setSnowVisibleRef.current?.(christmasMode);
-  }, [christmasMode]);
+    setLightingPreset(theme === 'dark' ? 'noir' : 'daylight');
+  }, [theme]);
 
   useEffect(() => {
     setLightingTargetRef.current?.(lightingPreset);
@@ -239,8 +213,7 @@ export const ProductShowroom3D = memo(function ProductShowroom3D({
     renderer.domElement.addEventListener('webglcontextrestored', handleContextRestored);
 
     const scene = new THREE.Scene();
-    const initialLight =
-      LIGHTING_PRESETS[christmasModeRef.current ? 'holiday' : theme === 'dark' ? 'noir' : 'daylight'];
+    const initialLight = LIGHTING_PRESETS[theme === 'dark' ? 'noir' : 'daylight'];
     const bgColorObj = new THREE.Color(initialLight.bg);
     scene.background = bgColorObj;
     const fog = new THREE.FogExp2(initialLight.bg, 0.08);
@@ -410,66 +383,6 @@ export const ProductShowroom3D = memo(function ProductShowroom3D({
     const stageHolder = new THREE.Group();
     stageHolder.position.y = 0.01;
     turntableGroup.add(stageHolder);
-
-    // Heavier single-draw-call festive snowfall & warm gold bokeh motes for Christmas Mode
-    const snowCount = 220;
-    const snowPositions = new Float32Array(snowCount * 3);
-    const snowBaseX = new Float32Array(snowCount);
-    const snowBaseZ = new Float32Array(snowCount);
-    const snowPhases = new Float32Array(snowCount);
-    const snowSpeeds = new Float32Array(snowCount);
-    const snowColors = new Float32Array(snowCount * 3);
-    for (let i = 0; i < snowCount; i++) {
-      const a = i * 2.39996;
-      const r = 0.45 + ((i * 23) % 100) * 0.025;
-      const bx = Math.cos(a) * r;
-      const bz = Math.sin(a) * r;
-      snowBaseX[i] = bx;
-      snowBaseZ[i] = bz;
-      snowPhases[i] = i * 0.73;
-      snowPositions[i * 3] = bx;
-      snowPositions[i * 3 + 1] = ((i * 31) % 100) * 0.036 - 0.12;
-      snowPositions[i * 3 + 2] = bz;
-      snowSpeeds[i] = 0.32 + (i % 9) * 0.055;
-      const isWarmGold = i % 5 === 0;
-      snowColors[i * 3] = isWarmGold ? 0.98 : 0.96;
-      snowColors[i * 3 + 1] = isWarmGold ? 0.85 : 0.98;
-      snowColors[i * 3 + 2] = isWarmGold ? 0.54 : 1.0;
-    }
-    const snowSpriteCanvas = document.createElement('canvas');
-    snowSpriteCanvas.width = 32;
-    snowSpriteCanvas.height = 32;
-    const ssCtx = snowSpriteCanvas.getContext('2d');
-    if (ssCtx) {
-      const grad = ssCtx.createRadialGradient(16, 16, 1, 16, 16, 15);
-      grad.addColorStop(0, 'rgba(255,255,255,1)');
-      grad.addColorStop(0.42, 'rgba(255,255,255,0.68)');
-      grad.addColorStop(1, 'rgba(255,255,255,0)');
-      ssCtx.fillStyle = grad;
-      ssCtx.fillRect(0, 0, 32, 32);
-    }
-    const snowSpriteTex = new THREE.CanvasTexture(snowSpriteCanvas);
-    snowSpriteTex.colorSpace = THREE.SRGBColorSpace;
-    const snowGeo = new THREE.BufferGeometry();
-    snowGeo.setAttribute('position', new THREE.BufferAttribute(snowPositions, 3));
-    snowGeo.setAttribute('color', new THREE.BufferAttribute(snowColors, 3));
-    const snowMat = new THREE.PointsMaterial({
-      size: 0.115,
-      map: snowSpriteTex,
-      vertexColors: true,
-      transparent: true,
-      opacity: 0.9,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-    });
-    const snowPoints = new THREE.Points(snowGeo, snowMat);
-    snowPoints.visible = christmasModeRef.current;
-    scene.add(snowPoints);
-
-    setSnowVisibleRef.current = (visible: boolean) => {
-      snowPoints.visible = visible;
-      if (isSoftwareGl) requestRender();
-    };
 
     const modelCache = new Map<CategoryId, { group: THREE.Group; textures: THREE.Texture[] }>();
     const sharedTextures = new Map<string, unknown>();
@@ -647,24 +560,6 @@ export const ProductShowroom3D = memo(function ProductShowroom3D({
         turntableGroup.rotation.y += dt * 0.38;
       }
 
-      if (snowPoints.visible) {
-        const posAttr = snowGeo.getAttribute('position') as THREE.BufferAttribute;
-        const swayTime = nowMs * 0.0012;
-        for (let i = 0; i < snowCount; i++) {
-          let y = posAttr.getY(i) - snowSpeeds[i] * dt;
-          if (y < -0.18) y = 3.35;
-          const phase = snowPhases[i] + swayTime;
-          posAttr.setXYZ(
-            i,
-            snowBaseX[i] + Math.sin(phase) * 0.14,
-            y,
-            snowBaseZ[i] + Math.cos(phase * 0.85) * 0.11
-          );
-        }
-        posAttr.needsUpdate = true;
-        snowPoints.rotation.y += dt * 0.075;
-      }
-
       if (currentModel) {
         const nextExplode = THREE.MathUtils.damp(
           currentExplode,
@@ -738,8 +633,10 @@ export const ProductShowroom3D = memo(function ProductShowroom3D({
     document.addEventListener('visibilitychange', handleVisibilityChange);
 
     if (isSoftwareGl) {
+      renderer.render(scene, camera);
       requestRender();
     } else {
+      renderer.render(scene, camera);
       startLoopIfNeeded();
     }
 
@@ -825,9 +722,6 @@ export const ProductShowroom3D = memo(function ProductShowroom3D({
       });
       modelCache.clear();
       disposeSharedTextures(sharedTextures);
-      snowGeo.dispose();
-      snowMat.dispose();
-      snowSpriteTex.dispose();
       subPlinth.geometry.dispose();
       subPlinthMat.dispose();
       innerBrassBevel.geometry.dispose();
@@ -857,8 +751,8 @@ export const ProductShowroom3D = memo(function ProductShowroom3D({
       data-category={activeCategory}
       data-lighting={lightingPreset}
       data-explode={explodeLevel}
-      className={`relative w-full overflow-hidden rounded-2xl border border-[#DDD6CA] bg-[#EFE9DD] dark:border-[#2E2A25] dark:bg-[#16191E] ${
-        compact ? 'h-[320px] sm:h-[340px]' : 'h-[380px] sm:h-[460px] lg:h-[550px]'
+      className={`relative w-full overflow-hidden rounded-3xl border border-[#E6E6EA] bg-[#F1F1F3] dark:border-[#242429] dark:bg-[#141417] ${
+        compact ? 'h-[320px] sm:h-[340px]' : 'h-[380px] sm:h-[460px] lg:h-[520px]'
       }`}
     >
       {/* Isolated WebGL mount container */}
@@ -888,66 +782,23 @@ export const ProductShowroom3D = memo(function ProductShowroom3D({
         </div>
       )}
 
-      {/* Minimal Top-Left Spec Overlay (solid rgba, zero backdrop-blur over WebGL) */}
-      <div className="pointer-events-none absolute left-3 top-3 max-w-[80%] rounded-xl border border-[#181411]/10 bg-[#FFFEFA]/94 px-3 py-2 shadow-xs dark:border-[#F4EFE6]/12 dark:bg-[#171513]/94 sm:left-4 sm:top-4 sm:px-3.5 sm:py-2.5">
-        <div className="flex items-center gap-2 text-[11px] font-medium text-[#615850] dark:text-[#A39A90]">
-          <span className="font-mono tabular-nums">
-            {String(dept.index).padStart(2, '0')} / 10
-          </span>
-          <span aria-hidden="true">·</span>
-          <span>3D Studio</span>
-        </div>
-        <p className="mt-0.5 truncate text-xs font-bold text-[#181411] dark:text-[#F4EFE6] sm:text-sm">
-          {dept.featured3DLabel}
-        </p>
+      {/* Quiet Minimal Top-Left Caption */}
+      <div className="pointer-events-none absolute left-4 top-4 text-xs font-medium text-[#52525B] dark:text-[#A1A1AA]">
+        <span>{dept.shortName}</span>
+        <span className="mx-1.5 opacity-40" aria-hidden="true">·</span>
+        <span className="font-mono tabular-nums opacity-75">
+          {String(dept.index).padStart(2, '0')} / 10
+        </span>
       </div>
 
-      {/* Collapsible Unified Bottom Control Dock (Zero Viewport Occlusion) */}
+      {/* Minimal Floating Single-Line Bar with Optional Expandable Controls */}
       {!compact && (
-        <div className="pointer-events-none absolute inset-x-0 bottom-2.5 flex flex-col items-center px-2.5 sm:bottom-3 sm:px-3">
-          <button
-            type="button"
-            onClick={() => setDockCollapsed((v) => !v)}
-            aria-expanded={!dockCollapsed}
-            aria-label={dockCollapsed ? 'Show 3D showroom controls' : 'Hide 3D showroom controls'}
-            className="pointer-events-auto mb-1.5 inline-flex items-center gap-1 rounded-lg border border-[#181411]/12 bg-[#FFFEFA]/95 px-2.5 py-1 text-[11px] font-medium text-[#181411] shadow-xs transition-colors hover:bg-[#181411] hover:text-white dark:border-[#F4EFE6]/15 dark:bg-[#171513]/95 dark:text-[#F4EFE6] dark:hover:bg-[#F4EFE6] dark:hover:text-[#181411] whitespace-nowrap"
-          >
-            {dockCollapsed ? (
-              <ChevronUp className="h-3.5 w-3.5" />
-            ) : (
-              <ChevronDown className="h-3.5 w-3.5" />
-            )}
-            <span>{dockCollapsed ? 'Show Controls (H)' : 'Hide Controls (H)'}</span>
-          </button>
-
+        <div className="pointer-events-none absolute inset-x-0 bottom-3 flex flex-col items-center gap-2 px-3 sm:bottom-4">
           {!dockCollapsed && (
-            <div className="pointer-events-auto flex w-full max-w-[720px] flex-col gap-2 rounded-xl border border-[#181411]/12 bg-[#FFFEFA]/95 px-2.5 py-2 shadow-sm dark:border-[#F4EFE6]/14 dark:bg-[#171513]/95 sm:px-3 sm:py-2.5">
-              {/* Row 1: Department Cycle, Camera Views, Spin & Explore CTA */}
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-1">
-                  <button
-                    type="button"
-                    onClick={() => cycleDepartment(-1)}
-                    aria-label="Previous 3D category"
-                    className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#DDD6CA] text-[#181411] transition-colors hover:bg-[#F5F1E9] dark:border-[#342F2A] dark:text-[#F4EFE6] dark:hover:bg-[#24201C]"
-                  >
-                    <ChevronLeft className="h-4 w-4" />
-                  </button>
-                  <span className="min-w-[104px] text-center text-xs font-semibold text-[#181411] dark:text-[#F4EFE6] whitespace-nowrap sm:min-w-[122px]">
-                    {dept.shortName}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => cycleDepartment(1)}
-                    aria-label="Next 3D category"
-                    className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#DDD6CA] text-[#181411] transition-colors hover:bg-[#F5F1E9] dark:border-[#342F2A] dark:text-[#F4EFE6] dark:hover:bg-[#24201C]"
-                  >
-                    <ChevronRight className="h-4 w-4" />
-                  </button>
-                </div>
-
+            <div className="pointer-events-auto flex w-full max-w-[460px] flex-col gap-2.5 rounded-2xl border border-[#18181B]/10 bg-white/95 p-3 shadow-lg dark:border-white/10 dark:bg-[#16161A]/95">
+              <div className="flex items-center justify-between gap-2">
                 <div
-                  className="hidden items-center gap-1 rounded-lg bg-[#EFE9DD] p-0.5 dark:bg-[#24201C] sm:flex"
+                  className="flex items-center gap-1 rounded-lg bg-[#F4F4F5] p-0.5 dark:bg-[#232328]"
                   role="group"
                   aria-label="Camera angle"
                 >
@@ -956,10 +807,10 @@ export const ProductShowroom3D = memo(function ProductShowroom3D({
                       key={preset}
                       type="button"
                       onClick={() => setCameraPreset(preset)}
-                      className={`rounded-md px-2.5 py-1 text-xs font-medium capitalize transition-colors whitespace-nowrap ${
+                      className={`rounded-md px-2.5 py-1 text-[11px] font-medium capitalize transition-colors whitespace-nowrap ${
                         cameraPreset === preset
-                          ? 'bg-[#181411] text-white dark:bg-[#F4EFE6] dark:text-[#181411]'
-                          : 'text-[#615850] hover:text-[#181411] dark:text-[#A39A90] dark:hover:text-[#F4EFE6]'
+                          ? 'bg-[#18181B] text-white dark:bg-[#F4F4F6] dark:text-[#18181B]'
+                          : 'text-[#71717A] hover:text-[#18181B] dark:text-[#A1A1AA] dark:hover:text-white'
                       }`}
                     >
                       {preset}
@@ -967,73 +818,20 @@ export const ProductShowroom3D = memo(function ProductShowroom3D({
                   ))}
                 </div>
 
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => setAutoSpin((s) => !s)}
-                    aria-pressed={autoSpin}
-                    aria-label={
-                      autoSpin ? 'Pause 3D turntable rotation' : 'Resume 3D turntable rotation'
-                    }
-                    className={`inline-flex h-8 items-center gap-1 rounded-lg border px-2.5 text-xs font-medium transition-colors whitespace-nowrap ${
-                      autoSpin
-                        ? 'border-[#181411] bg-[#181411] text-white dark:border-[#F4EFE6] dark:bg-[#F4EFE6] dark:text-[#181411]'
-                        : 'border-[#DDD6CA] bg-white text-[#181411] hover:bg-[#F5F1E9] dark:border-[#342F2A] dark:bg-[#221F1C] dark:text-[#F4EFE6]'
-                    }`}
-                  >
-                    <RotateCw className="h-3.5 w-3.5" />
-                    <span className="hidden sm:inline">Spin</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onShopDepartment(dept.id)}
-                    className="inline-flex h-8 items-center rounded-lg bg-[var(--brand-primary)] px-3 text-xs font-semibold text-white transition-colors hover:bg-[var(--brand-primary-hover)] whitespace-nowrap"
-                  >
-                    Open Category
-                  </button>
-                </div>
-              </div>
-
-              {/* Row 2: Exploded-View Inspection Slider + Studio Lighting Rig Presets */}
-              <div className="flex flex-wrap items-center justify-between gap-2.5 border-t border-[#EAE2D6] pt-2 dark:border-[#2B2723]">
-                <div className="flex min-w-[150px] flex-1 items-center gap-2">
-                  <label
-                    htmlFor="showroom-explode-slider"
-                    className="text-[11px] font-semibold text-[#615850] dark:text-[#A39A90] whitespace-nowrap"
-                  >
-                    Explode
-                  </label>
-                  <input
-                    id="showroom-explode-slider"
-                    type="range"
-                    min={0}
-                    max={100}
-                    step={5}
-                    value={explodeLevel}
-                    onChange={(e) => setExplodeLevel(Number(e.target.value))}
-                    className="h-1.5 flex-1 accent-[var(--brand-primary)]"
-                  />
-                  <span className="w-8 text-right font-mono text-[11px] font-semibold text-[#181411] tabular-nums dark:text-[#F4EFE6]">
-                    {explodeLevel}%
-                  </span>
-                </div>
-
                 <div
-                  className="flex items-center gap-1 rounded-lg bg-[#EFE9DD] p-0.5 dark:bg-[#24201C]"
+                  className="flex items-center gap-1 rounded-lg bg-[#F4F4F5] p-0.5 dark:bg-[#232328]"
                   role="group"
                   aria-label="Studio lighting preset"
                 >
-                  {(['daylight', 'warm', 'noir', 'holiday'] as LightingPreset[]).map((preset) => (
+                  {(['daylight', 'warm', 'noir'] as LightingPreset[]).map((preset) => (
                     <button
                       key={preset}
                       type="button"
                       onClick={() => setLightingPreset(preset)}
-                      className={`rounded-md px-2 py-0.5 text-[11px] font-medium transition-colors whitespace-nowrap ${
+                      className={`rounded-md px-2.5 py-1 text-[11px] font-medium transition-colors whitespace-nowrap ${
                         lightingPreset === preset
-                          ? preset === 'holiday'
-                            ? 'bg-[#1B4332] text-[#F3D27A]'
-                            : 'bg-[#181411] text-white dark:bg-[#F4EFE6] dark:text-[#181411]'
-                          : 'text-[#615850] hover:text-[#181411] dark:text-[#A39A90] dark:hover:text-[#F4EFE6]'
+                          ? 'bg-[#18181B] text-white dark:bg-[#F4F4F6] dark:text-[#18181B]'
+                          : 'text-[#71717A] hover:text-[#18181B] dark:text-[#A1A1AA] dark:hover:text-white'
                       }`}
                     >
                       {LIGHTING_PRESETS[preset].label}
@@ -1041,8 +839,93 @@ export const ProductShowroom3D = memo(function ProductShowroom3D({
                   ))}
                 </div>
               </div>
+
+              <div className="flex items-center gap-3">
+                <label
+                  htmlFor="showroom-explode-slider"
+                  className="text-[11px] font-medium text-[#71717A] dark:text-[#A1A1AA] whitespace-nowrap"
+                >
+                  Explode
+                </label>
+                <input
+                  id="showroom-explode-slider"
+                  type="range"
+                  min={0}
+                  max={100}
+                  step={5}
+                  value={explodeLevel}
+                  onChange={(e) => setExplodeLevel(Number(e.target.value))}
+                  className="h-1 flex-1 accent-[#18181B] dark:accent-[#F4F4F6]"
+                />
+                <span className="w-8 text-right font-mono text-[11px] font-medium text-[#18181B] tabular-nums dark:text-[#F4F4F6]">
+                  {explodeLevel}%
+                </span>
+              </div>
             </div>
           )}
+
+          <div className="pointer-events-auto flex items-center gap-1 rounded-2xl border border-[#18181B]/10 bg-white/95 p-1.5 shadow-sm dark:border-white/10 dark:bg-[#16161A]/95">
+            <button
+              type="button"
+              onClick={() => cycleDepartment(-1)}
+              aria-label="Previous 3D category"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-xl text-[#18181B] transition-colors hover:bg-[#F4F4F5] dark:text-[#F4F4F6] dark:hover:bg-[#232328]"
+            >
+              <ChevronLeft className="h-4 w-4" />
+            </button>
+
+            <span className="min-w-[100px] px-1 text-center text-xs font-semibold text-[#18181B] dark:text-[#F4F4F6] whitespace-nowrap">
+              {dept.shortName}
+            </span>
+
+            <button
+              type="button"
+              onClick={() => cycleDepartment(1)}
+              aria-label="Next 3D category"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-xl text-[#18181B] transition-colors hover:bg-[#F4F4F5] dark:text-[#F4F4F6] dark:hover:bg-[#232328]"
+            >
+              <ChevronRight className="h-4 w-4" />
+            </button>
+
+            <span className="mx-0.5 h-5 w-px bg-[#E4E4E7] dark:bg-[#2E2E34]" aria-hidden="true" />
+
+            <button
+              type="button"
+              onClick={() => setAutoSpin((s) => !s)}
+              aria-pressed={autoSpin}
+              aria-label={autoSpin ? 'Pause 3D turntable rotation' : 'Resume 3D turntable rotation'}
+              className={`inline-flex h-8 w-8 items-center justify-center rounded-xl transition-colors ${
+                autoSpin
+                  ? 'bg-[#F4F4F5] text-[#18181B] dark:bg-[#26262C] dark:text-[#F4F4F6]'
+                  : 'text-[#71717A] hover:bg-[#F4F4F5] dark:text-[#A1A1AA] dark:hover:bg-[#232328]'
+              }`}
+            >
+              <RotateCw className="h-3.5 w-3.5" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setDockCollapsed((v) => !v)}
+              aria-expanded={!dockCollapsed}
+              aria-label={dockCollapsed ? 'Show 3D showroom controls' : 'Hide 3D showroom controls'}
+              className={`inline-flex h-8 items-center gap-1 rounded-xl px-2.5 text-xs font-medium transition-colors whitespace-nowrap ${
+                !dockCollapsed
+                  ? 'bg-[#18181B] text-white dark:bg-[#F4F4F6] dark:text-[#18181B]'
+                  : 'text-[#52525B] hover:bg-[#F4F4F5] dark:text-[#A1A1AA] dark:hover:bg-[#232328]'
+              }`}
+            >
+              {dockCollapsed ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+              <span className="hidden sm:inline">Studio</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onShopDepartment(dept.id)}
+              className="inline-flex h-8 items-center rounded-xl bg-[var(--brand-primary)] px-3.5 text-xs font-semibold text-white transition-colors hover:bg-[var(--brand-primary-hover)] whitespace-nowrap"
+            >
+              Explore
+            </button>
+          </div>
         </div>
       )}
     </div>

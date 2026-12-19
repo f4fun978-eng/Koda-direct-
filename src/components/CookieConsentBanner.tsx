@@ -56,73 +56,86 @@ export function CookieConsentBanner({
     <aside
       data-testid="cookie-consent-banner"
       aria-label="Cookie and storage preferences"
-      className="fixed inset-x-0 bottom-16 z-40 px-3 pb-3 md:bottom-4 md:px-6"
+      className="fixed inset-x-0 bottom-16 z-40 px-3 pb-2.5 md:bottom-4 md:px-6"
     >
-      <div className="mx-auto max-w-4xl rounded-2xl border border-[#C9BFAF] bg-[#FFFEFA] p-4 text-[#181411] shadow-2xl sm:p-5 dark:border-[#3A352F] dark:bg-[#191714] dark:text-[#F4EFE6]">
-        <div className="flex items-start justify-between gap-3">
-          <div className="flex items-start gap-2.5">
-            <Cookie className="mt-0.5 h-5 w-5 shrink-0 text-[#2F4F44] dark:text-[#84D5B8]" aria-hidden="true" />
-            <div>
-              <h2 className="text-sm font-bold text-[#181411] dark:text-[#F4EFE6]">
-                Cookie &amp; Local Storage Choices
-              </h2>
-              <p className="mt-1 text-xs leading-relaxed text-[#4A433D] dark:text-[#C4BBB0]">
-                {storeName} uses essential browser storage so your bag, theme, and order preferences work. Optional analytics and personalization stay <strong>off by default</strong> unless you choose to turn them on. Read our{' '}
-                <button
-                  type="button"
-                  onClick={() => onOpenPolicy('cookies')}
-                  className="font-semibold text-[#181411] underline underline-offset-2 hover:text-[var(--brand-primary)] dark:text-[#F4EFE6]"
-                >
-                  Cookie Policy
-                </button>{' '}
-                or{' '}
-                <button
-                  type="button"
-                  onClick={() => onOpenPolicy('privacy')}
-                  className="font-semibold text-[#181411] underline underline-offset-2 hover:text-[var(--brand-primary)] dark:text-[#F4EFE6]"
-                >
-                  Privacy Policy
-                </button>
-                .
-              </p>
-            </div>
+      <div className="mx-auto max-w-3xl rounded-2xl border border-[#E4E4E8] bg-white/96 px-3.5 py-2.5 text-[#111113] shadow-lg sm:px-4 sm:py-3 dark:border-[#2A2A30] dark:bg-[#141417]/96 dark:text-[#F4F4F6]">
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+          <div className="flex min-w-0 items-center gap-2 text-[11px] text-[#52525B] sm:text-xs dark:text-[#A1A1AA]">
+            <Cookie className="h-3.5 w-3.5 shrink-0 text-[#52525B] sm:h-4 sm:w-4 dark:text-[#A1A1AA]" aria-hidden="true" />
+            <p className="leading-tight sm:leading-snug">
+              Essential storage only. Optional cookies are off.{' '}
+              <button
+                type="button"
+                onClick={() => onOpenPolicy('cookies')}
+                className="font-medium text-[#111113] underline underline-offset-2 hover:opacity-75 dark:text-[#F4F4F6]"
+              >
+                Learn more
+              </button>
+            </p>
           </div>
 
-          {onDismissWithoutChange && preferences.decided && (
+          <div className="flex shrink-0 items-center justify-end gap-1.5 sm:gap-2">
             <button
               type="button"
-              onClick={onDismissWithoutChange}
-              aria-label="Close cookie preferences"
-              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[#5C534B] hover:bg-[#EFE9DD] hover:text-[#181411] dark:text-[#B8AFA4] dark:hover:bg-[#26221E] dark:hover:text-[#F4EFE6]"
+              data-testid="cookie-manage-btn"
+              onClick={() => setExpanded((v) => !v)}
+              aria-expanded={expanded}
+              className="inline-flex h-7 items-center gap-1 rounded-lg px-2 text-[11px] font-medium text-[#52525B] transition-colors hover:bg-[#F4F4F5] hover:text-[#111113] sm:h-8 sm:px-2.5 sm:text-xs dark:text-[#A1A1AA] dark:hover:bg-[#232328] dark:hover:text-[#F4F4F6]"
             >
-              <X className="h-4 w-4" aria-hidden="true" />
+              <SlidersHorizontal className="h-3 w-3 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
+              <span>Options</span>
             </button>
-          )}
+
+            <button
+              type="button"
+              data-testid="cookie-reject-btn"
+              onClick={() => commit(false, false)}
+              className="h-7 rounded-lg border border-[#D4D4D8] bg-white px-2.5 text-[11px] font-semibold text-[#111113] transition-colors hover:border-[#111113] sm:h-8 sm:px-3 sm:text-xs dark:border-[#3F3F46] dark:bg-[#1C1C20] dark:text-[#F4F4F6] dark:hover:border-[#F4F4F6]"
+            >
+              Reject
+            </button>
+
+            <button
+              type="button"
+              data-testid="cookie-accept-btn"
+              onClick={() => commit(true, true)}
+              className="h-7 rounded-lg border border-[#111113] bg-[#111113] px-2.5 text-[11px] font-semibold text-white transition-colors hover:bg-[#27272A] sm:h-8 sm:px-3 sm:text-xs dark:border-[#F4F4F6] dark:bg-[#F4F4F6] dark:text-[#111113] dark:hover:bg-white"
+            >
+              Accept
+            </button>
+
+            {onDismissWithoutChange && preferences.decided && (
+              <button
+                type="button"
+                onClick={onDismissWithoutChange}
+                aria-label="Close cookie preferences"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[#52525B] hover:bg-[#F4F4F5] hover:text-[#111113] dark:text-[#A1A1AA] dark:hover:bg-[#232328]"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
+            )}
+          </div>
         </div>
 
         {expanded && (
-          <div className="mt-4 space-y-2.5 rounded-xl border border-[#DDD6CA] bg-[#F5F1E9] p-3.5 dark:border-[#2F2B26] dark:bg-[#221F1C]">
-            <div className="flex items-start justify-between gap-4">
+          <div className="mt-3 space-y-2.5 border-t border-[#E4E4E8] pt-3 dark:border-[#2A2A30]">
+            <div className="flex items-center justify-between gap-4 text-xs">
               <div>
-                <p className="text-xs font-bold text-[#181411] dark:text-[#F4EFE6]">
-                  Essential Storage (Always Active)
-                </p>
-                <p className="mt-0.5 text-[11px] text-[#4A433D] dark:text-[#C4BBB0]">
-                  Required for shopping bag, theme preference, security, and remembering this consent choice.
+                <p className="font-semibold text-[#111113] dark:text-[#F4F4F6]">Essential storage</p>
+                <p className="text-[11px] text-[#71717A] dark:text-[#A1A1AA]">
+                  Bag, theme, and order session for {storeName}.
                 </p>
               </div>
-              <span className="shrink-0 rounded-md border border-[#2F4F44]/30 bg-[#E8F1ED] px-2 py-0.5 text-[11px] font-semibold text-[#243E35] dark:border-[#6EC1A4]/40 dark:bg-[#192A24] dark:text-[#8CD6BC]">
-                On
+              <span className="font-mono text-[11px] font-semibold text-[#2F4F44] dark:text-[#8CD6BC]">
+                Always On
               </span>
             </div>
 
-            <label className="flex cursor-pointer items-start justify-between gap-4 border-t border-[#DDD6CA] pt-2.5 dark:border-[#342F2A]">
+            <label className="flex cursor-pointer items-center justify-between gap-4 border-t border-[#F4F4F5] pt-2 text-xs dark:border-[#232328]">
               <div>
-                <span className="block text-xs font-bold text-[#181411] dark:text-[#F4EFE6]">
-                  Optional Usage Analytics
-                </span>
-                <span className="mt-0.5 block text-[11px] text-[#4A433D] dark:text-[#C4BBB0]">
-                  Off by default. Lets you opt in if privacy-friendly aggregate analytics are added later.
+                <span className="block font-semibold text-[#111113] dark:text-[#F4F4F6]">Analytics</span>
+                <span className="block text-[11px] text-[#71717A] dark:text-[#A1A1AA]">
+                  Off by default. Privacy-friendly usage insights.
                 </span>
               </div>
               <input
@@ -130,17 +143,15 @@ export function CookieConsentBanner({
                 data-testid="cookie-toggle-analytics"
                 checked={analytics}
                 onChange={(e) => setAnalytics(e.target.checked)}
-                className="mt-1 h-4 w-4 shrink-0 rounded border-[#8F8579] accent-[#2F4F44]"
+                className="h-4 w-4 shrink-0 rounded border-[#A1A1AA] accent-[#111113]"
               />
             </label>
 
-            <label className="flex cursor-pointer items-start justify-between gap-4 border-t border-[#DDD6CA] pt-2.5 dark:border-[#342F2A]">
+            <label className="flex cursor-pointer items-center justify-between gap-4 border-t border-[#F4F4F5] pt-2 text-xs dark:border-[#232328]">
               <div>
-                <span className="block text-xs font-bold text-[#181411] dark:text-[#F4EFE6]">
-                  Optional Personalization
-                </span>
-                <span className="mt-0.5 block text-[11px] text-[#4A433D] dark:text-[#C4BBB0]">
-                  Off by default. Saves optional browsing shortcuts like your wishlist and recent PIN code.
+                <span className="block font-semibold text-[#111113] dark:text-[#F4F4F6]">Personalization</span>
+                <span className="block text-[11px] text-[#71717A] dark:text-[#A1A1AA]">
+                  Off by default. Remembers saved items and PIN code.
                 </span>
               </div>
               <input
@@ -148,54 +159,29 @@ export function CookieConsentBanner({
                 data-testid="cookie-toggle-personalization"
                 checked={personalization}
                 onChange={(e) => setPersonalization(e.target.checked)}
-                className="mt-1 h-4 w-4 shrink-0 rounded border-[#8F8579] accent-[#2F4F44]"
+                className="h-4 w-4 shrink-0 rounded border-[#A1A1AA] accent-[#111113]"
               />
             </label>
 
-            <div className="flex justify-end pt-1">
+            <div className="flex items-center justify-between pt-1">
+              <button
+                type="button"
+                onClick={() => onOpenPolicy('privacy')}
+                className="text-[11px] text-[#71717A] underline underline-offset-2 hover:text-[#111113] dark:text-[#A1A1AA]"
+              >
+                Privacy Policy
+              </button>
               <button
                 type="button"
                 data-testid="cookie-save-prefs-btn"
                 onClick={() => commit(analytics, personalization)}
-                className="h-9 rounded-xl border border-[#181411] bg-[#FFFEFA] px-4 text-xs font-semibold text-[#181411] transition-colors hover:bg-[#181411] hover:text-white dark:border-[#F4EFE6] dark:bg-[#191714] dark:text-[#F4EFE6] dark:hover:bg-[#F4EFE6] dark:hover:text-[#181411]"
+                className="h-8 rounded-lg bg-[#111113] px-3.5 text-xs font-semibold text-white hover:bg-[#27272A] dark:bg-[#F4F4F6] dark:text-[#111113]"
               >
-                Save Preferences
+                Save Choices
               </button>
             </div>
           </div>
         )}
-
-        {/* Equal-weight Reject / Accept controls (no dark patterns) */}
-        <div className="mt-4 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center sm:justify-end sm:gap-2.5">
-          <button
-            type="button"
-            data-testid="cookie-manage-btn"
-            onClick={() => setExpanded((v) => !v)}
-            aria-expanded={expanded}
-            className="col-span-2 inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border border-[#B8AEA0] bg-transparent px-3.5 text-xs font-semibold text-[#181411] transition-colors hover:border-[#181411] hover:bg-[#F5F1E9] sm:col-span-1 dark:border-[#4A433B] dark:text-[#F4EFE6] dark:hover:border-[#F4EFE6] dark:hover:bg-[#24201C]"
-          >
-            <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>{expanded ? 'Hide Options' : 'Manage Preferences'}</span>
-          </button>
-
-          <button
-            type="button"
-            data-testid="cookie-reject-btn"
-            onClick={() => commit(false, false)}
-            className="h-10 rounded-xl border border-[#181411] bg-[#FFFEFA] px-3 text-xs font-semibold text-[#181411] transition-colors hover:bg-[#181411] hover:text-white sm:px-4 dark:border-[#F4EFE6] dark:bg-[#191714] dark:text-[#F4EFE6] dark:hover:bg-[#F4EFE6] dark:hover:text-[#181411]"
-          >
-            Reject Non-Essential
-          </button>
-
-          <button
-            type="button"
-            data-testid="cookie-accept-btn"
-            onClick={() => commit(true, true)}
-            className="h-10 rounded-xl border border-[#181411] bg-[#FFFEFA] px-3 text-xs font-semibold text-[#181411] transition-colors hover:bg-[#181411] hover:text-white sm:px-4 dark:border-[#F4EFE6] dark:bg-[#191714] dark:text-[#F4EFE6] dark:hover:bg-[#F4EFE6] dark:hover:text-[#181411]"
-          >
-            Accept All
-          </button>
-        </div>
       </div>
     </aside>
   );

@@ -133,7 +133,7 @@ export interface StoreSettings {
   logoUrl?: string;
 }
 
-export type StoreView = 'storefront' | 'catalog' | 'product' | 'orders' | 'seller' | 'legal';
+export type StoreView = 'storefront' | 'catalog' | 'product' | 'orders' | 'seller' | 'legal' | 'support';
 export type SortOption = 'featured' | 'popular' | 'price-asc' | 'price-desc' | 'name-asc';
 export type PopularityFilter = 'all' | 'trending' | 'featured' | 'deals';
 

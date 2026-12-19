@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Check, Download, Printer, Receipt, X } from 'lucide-react';
+import QRCode from 'qrcode';
 import type { OrderRecord } from '../types/store';
 import { buildOrderInvoiceHtml, formatInr } from '../utils/storeLogic';
 
@@ -17,10 +18,30 @@ export function InvoiceModal({
   onClose,
 }: InvoiceModalProps) {
   const [downloaded, setDownloaded] = useState(false);
+  const [qrDataUrl, setQrDataUrl] = useState<string>('');
 
   useEffect(() => {
     setDownloaded(false);
   }, [order?.id]);
+
+  useEffect(() => {
+    if (!order) {
+      setQrDataUrl('');
+      return;
+    }
+    let cancelled = false;
+    const payload = `${storeName} | ${order.orderNumber} | ${formatInr(order.total)} | ${order.paymentMethod === 'cod' ? 'COD' : 'Pay Online at Doorstep'}`;
+    QRCode.toDataURL(payload, { width: 140, margin: 1, color: { dark: '#181411', light: '#FFFEFA' } })
+      .then((url) => {
+        if (!cancelled) setQrDataUrl(url);
+      })
+      .catch(() => {
+        if (!cancelled) setQrDataUrl('');
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [order, storeName]);
 
   useEffect(() => {
     if (!order) return;
@@ -166,22 +187,44 @@ export function InvoiceModal({
             </table>
           </div>
 
-          <div className="mt-4 ml-auto max-w-xs space-y-1.5 text-xs">
-            <div className="flex justify-between text-[#615850] dark:text-[#ABA196]">
-              <span>Subtotal</span>
-              <span className="font-mono tabular-nums text-[#181411] dark:text-[#F4EFE6]">
-                {formatInr(order.subtotal)}
-              </span>
-            </div>
-            <div className="flex justify-between text-[#615850] dark:text-[#ABA196]">
-              <span>Shipping</span>
-              <span className="font-mono tabular-nums text-[#181411] dark:text-[#F4EFE6]">
-                {order.shippingFee === 0 ? 'Free' : formatInr(order.shippingFee)}
-              </span>
-            </div>
-            <div className="flex justify-between border-t border-[#181411] pt-2 text-sm font-bold text-[#181411] dark:border-[#F4EFE6] dark:text-[#F4EFE6]">
-              <span>Total Paid / Due</span>
-              <span className="font-mono tabular-nums">{formatInr(order.total)}</span>
+          <div className="mt-4 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+            {qrDataUrl && (
+              <div
+                data-testid="invoice-order-qr"
+                className="inline-flex items-center gap-3 rounded-xl border border-[#EAE2D6] bg-[#FAF7F1] p-2.5 dark:border-[#2C2823] dark:bg-[#221F1B]"
+              >
+                <img
+                  src={qrDataUrl}
+                  alt={`Verification QR code for order ${order.orderNumber}`}
+                  className="h-16 w-16 rounded-md bg-white p-0.5"
+                />
+                <div className="text-[11px] leading-snug text-[#5C534B] dark:text-[#B8AFA4]">
+                  <p className="font-semibold text-[#181411] dark:text-[#F4EFE6]">
+                    Doorstep Verify QR
+                  </p>
+                  <p className="font-mono text-[10px]">{order.orderNumber}</p>
+                  <p className="mt-0.5">Scan at delivery handoff</p>
+                </div>
+              </div>
+            )}
+
+            <div className="w-full max-w-xs space-y-1.5 text-xs sm:ml-auto">
+              <div className="flex justify-between text-[#615850] dark:text-[#ABA196]">
+                <span>Subtotal</span>
+                <span className="font-mono tabular-nums text-[#181411] dark:text-[#F4EFE6]">
+                  {formatInr(order.subtotal)}
+                </span>
+              </div>
+              <div className="flex justify-between text-[#615850] dark:text-[#ABA196]">
+                <span>Shipping</span>
+                <span className="font-mono tabular-nums text-[#181411] dark:text-[#F4EFE6]">
+                  {order.shippingFee === 0 ? 'Free' : formatInr(order.shippingFee)}
+                </span>
+              </div>
+              <div className="flex justify-between border-t border-[#181411] pt-2 text-sm font-bold text-[#181411] dark:border-[#F4EFE6] dark:text-[#F4EFE6]">
+                <span>Total Paid / Due</span>
+                <span className="font-mono tabular-nums">{formatInr(order.total)}</span>
+              </div>
             </div>
           </div>
 

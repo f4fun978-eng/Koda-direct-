@@ -8,22 +8,22 @@
 }
 
 :root {
-  --brand-primary: #C2412D;
-  --brand-primary-hover: #A13221;
+  --brand-primary: #18181B;
+  --brand-primary-hover: #27272A;
   --brand-secondary: #2F4F44;
 }
 
 @layer base {
   html {
     font-family: var(--font-sans);
-    background-color: #F5F1E9;
-    color: #181411;
+    background-color: #FAFAFB;
+    color: #111113;
     overflow-x: clip;
   }
 
   html.dark {
-    background-color: #100F0D;
-    color: #F4EFE6;
+    background-color: #0B0B0D;
+    color: #F4F4F6;
     color-scheme: dark;
   }
 
@@ -104,42 +104,22 @@
   }
 }
 
-/* Pure GPU-composited Christmas snowfall & soft starlight twinkle (zero layout/repaint cost) */
+/* Pure GPU-composited crystal snowflake fall animation */
 @keyframes kova-snow-fall {
   0% {
     transform: translate3d(0, -8vh, 0) rotate(0deg);
     opacity: 0;
   }
   8% {
-    opacity: var(--snow-opacity, 0.85);
+    opacity: var(--snow-opacity, 0.7);
   }
   88% {
-    opacity: var(--snow-opacity, 0.85);
+    opacity: var(--snow-opacity, 0.7);
   }
   100% {
-    transform: translate3d(var(--snow-drift, 42px), 110vh, 0) rotate(var(--snow-spin, 180deg));
+    transform: translate3d(var(--snow-drift, 36px), 110vh, 0) rotate(var(--snow-spin, 200deg));
     opacity: 0;
   }
-}
-
-@keyframes kova-star-twinkle {
-  0%,
-  100% {
-    opacity: 0.45;
-    transform: scale(0.96);
-  }
-  50% {
-    opacity: 0.95;
-    transform: scale(1.06);
-  }
-}
-
-.kova-snowflake {
-  position: absolute;
-  top: 0;
-  border-radius: 9999px;
-  will-change: transform, opacity;
-  animation: kova-snow-fall var(--snow-dur, 10s) linear var(--snow-delay, 0s) infinite;
 }
 
 .kova-snow-crystal {
@@ -150,21 +130,10 @@
   animation: kova-snow-fall var(--snow-dur, 11s) linear var(--snow-delay, 0s) infinite;
 }
 
-.kova-star-glint {
-  transform-box: fill-box;
-  transform-origin: center;
-  will-change: transform, opacity;
-  animation: kova-star-twinkle var(--twinkle-dur, 4.5s) ease-in-out var(--twinkle-delay, 0s) infinite;
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .kova-snowflake,
   .kova-snow-crystal {
     animation: none;
-    opacity: 0.3;
-  }
-  .kova-star-glint {
-    animation: none;
-    opacity: 0.65;
+    opacity: 0.25;
   }
 }
+

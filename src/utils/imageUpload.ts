@@ -79,8 +79,8 @@ export function compressCanvasToDataUrl(
  * fit comfortably inside a single product record and load fast on mobile.
  */
 export async function compressProductImageFile(file: File): Promise<CompressedUploadResult> {
-  if (!file.type || (!file.type.startsWith('image/') && !ACCEPTED_MIME.has(file.type))) {
-    throw new Error('Please upload an image file (JPG, PNG, or WebP).');
+  if (!file.type || !ACCEPTED_MIME.has(file.type.toLowerCase())) {
+    throw new Error('Please upload a raster image file (JPG, PNG, WebP, GIF, or AVIF). SVG files are not allowed.');
   }
   if (file.size > 15 * 1024 * 1024) {
     throw new Error('Image file is larger than 15 MB. Please choose a smaller photo.');

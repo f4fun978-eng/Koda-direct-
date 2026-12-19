@@ -1,0 +1,32 @@
+{
+  "id": "/",
+  "name": "KOVA Direct — 3D Online Storefront",
+  "short_name": "KOVA Direct",
+  "description": "Curated 10-category online direct storefront with 3D studio inspection, swipe galleries, and doorstep payment options.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "theme_color": "#18352B",
+  "background_color": "#F5F1E9",
+  "icons": [
+    {
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-512-maskable.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

@@ -386,8 +386,11 @@ export function isSafeImageUrl(rawUrl: string | undefined | null): boolean {
   const url = (rawUrl || '').trim();
   if (!url) return false;
   if (url.length > 120000) return false;
-  if (url.includes('..')) return false;
-  const isHttps = url.length <= 2048 && /^https:\/\/[^\s<>"']+$/.test(url);
+  if (url.includes('..') || /[\u0000-\u001F\u007F]/.test(url)) return false;
+  const isHttps =
+    url.length <= 2048 &&
+    /^https:\/\/[^\s<>"']+$/.test(url) &&
+    !/^https:\/\/(?:localhost|127\.|10\.|169\.254\.|192\.168\.|0\.0\.0\.0|\[::1\])/i.test(url);
   const isLocalAsset = /^\/(?:src\/)?assets\/[a-zA-Z0-9._\-/]+\.(?:png|jpe?g|webp)$/i.test(url);
   const isSafeDataImage = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(url);
   return isHttps || isLocalAsset || isSafeDataImage;
@@ -594,22 +597,20 @@ export function computeSellerMetrics(products: Product[], orders: OrderRecord[])
 
 export const DEFAULT_STORE_SETTINGS: StoreSettings = {
   storeName: 'KOVA Direct',
-  storeTagline: '10-Category Online Direct Storefront',
-  heroEyebrow: 'Pure Online Boutique · 10 Curated Categories',
-  heroHeadline: 'Everyday Essentials, Curated in 3D.',
-  heroSubheadline:
-    'Explore 10 handpicked retail categories on an interactive studio turntable—factory-sealed, direct-to-door goods with saved repeat checkout.',
-  heroCtaLabel: 'Explore 10 Categories',
-  primaryColor: '#C2412D',
+  storeTagline: 'Everyday Essentials',
+  heroEyebrow: 'Curated Online Store',
+  heroHeadline: 'Simple. Quality. Everyday.',
+  heroSubheadline: 'Shop 10 curated categories with interactive 3D previews and fast doorstep delivery.',
+  heroCtaLabel: 'Shop Now',
+  primaryColor: '#18181B',
   secondaryColor: '#2F4F44',
   showAnnouncement: false,
-  announcementText:
-    'Free tracked shipping on orders ₹499+ · Cash on Delivery available where serviceable',
+  announcementText: 'Free delivery on orders ₹499+ · Pay at your doorstep',
   freeShippingThreshold: FREE_SHIPPING_THRESHOLD,
   standardShippingFee: STANDARD_SHIPPING_FEE,
-  supportContact: '48-Hr Transit Damage Replacement (photo proof required)',
-  footerTagline: '10-Category Online Direct Storefront',
-  backdropStyle: 'blueprint',
+  supportContact: '48-hour damage replacement',
+  footerTagline: 'Everyday Essentials, Direct',
+  backdropStyle: 'minimal',
   show3DShowroom: true,
 };
 
@@ -977,6 +978,7 @@ export function buildOrderInvoiceHtml(
 <html lang="en">
 <head>
   <meta charset="utf-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline';" />
   <title>Invoice ${safeOrderNum} — ${safeStore}</title>
 </head>
 <body style="font-family:system-ui,-apple-system,sans-serif;color:#181411;background:#faf7f1;margin:0;padding:32px;">
@@ -1035,10 +1037,11 @@ export function buildOrderInvoiceHtml(
 
 export function escapeCsvCell(value: string | number | boolean | undefined | null): string {
   const raw = value === undefined || value === null ? '' : String(value);
-  if (/[",\r\n]/.test(raw)) {
-    return `"${raw.replace(/"/g, '""')}"`;
+  const neutralized = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
+  if (/[",\r\n]/.test(neutralized)) {
+    return `"${neutralized.replace(/"/g, '""')}"`;
   }
-  return raw;
+  return neutralized;
 }
 
 export function exportProductsCsv(products: Product[]): string {

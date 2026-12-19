@@ -854,3 +854,46 @@ test('validateProductMutation enforces 1..5 safe, size-bounded gallery images', 
     }) !== null
   );
 });
+
+test('security hardening: CSV formula neutralization, internal URL blocking, and invoice CSP', async () => {
+  const { escapeCsvCell, buildOrderInvoiceHtml } = await import('./storeLogic');
+
+  assert.equal(escapeCsvCell('=HYPERLINK("http://evil","x")'), `"'=HYPERLINK(""http://evil"",""x"")"`);
+  assert.equal(escapeCsvCell('+1+1'), "'+1+1");
+  assert.equal(escapeCsvCell('-2+3'), "'-2+3");
+  assert.equal(escapeCsvCell('@SUM(A1)'), "'@SUM(A1)");
+  assert.equal(escapeCsvCell('Normal Name'), 'Normal Name');
+
+  assert.equal(isSafeImageUrl('https://localhost/admin.png'), false);
+  assert.equal(isSafeImageUrl('https://127.0.0.1/secret.jpg'), false);
+  assert.equal(isSafeImageUrl('https://169.254.169.254/latest/meta-data/'), false);
+  assert.equal(isSafeImageUrl('https://192.168.1.5/photo.jpg'), false);
+  assert.equal(isSafeImageUrl('https://cdn.example.com/a\nb.jpg'), false);
+
+  const html = buildOrderInvoiceHtml(
+    {
+      id: 'kd-123456-test',
+      orderNumber: 'KD-123456',
+      userId: 'u1',
+      customerName: 'Asha',
+      customerEmail: 'asha@example.com',
+      customerPhone: '+91 9876543210',
+      shippingAddress: '12 MG Road',
+      postalCode: '560001',
+      paymentMethod: 'online_doorstep',
+      acceptedFinalSale: true,
+      itemSummaries: ['1x Soap (100 g) — ₹199'],
+      itemCount: 1,
+      subtotal: 199,
+      shippingFee: 49,
+      total: 248,
+      status: 'confirmed',
+      createdAtIso: '2026-12-19T10:00:00.000Z',
+      source: 'cloud',
+    },
+    'KOVA Direct'
+  );
+  assert.ok(html.includes('http-equiv="Content-Security-Policy"'));
+  assert.ok(html.includes("default-src 'none'"));
+});
+

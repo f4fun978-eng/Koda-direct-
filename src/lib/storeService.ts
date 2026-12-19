@@ -337,14 +337,25 @@ export async function updateCloudOrderStatus(
   orderId: string,
   status: OrderStatus
 ): Promise<void> {
-  const ref = doc(db, 'orders', orderId);
+  const docId = orderId.replace(/[^a-zA-Z0-9_-]/g, '-').slice(0, 128);
+  const ref = doc(db, 'orders', docId);
   try {
     await updateDoc(ref, {
       status,
       updatedAt: serverTimestamp(),
     });
   } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, `orders/${orderId}`);
+    handleFirestoreError(error, OperationType.UPDATE, `orders/${docId}`);
+  }
+}
+
+export async function deleteCloudOrder(orderId: string): Promise<void> {
+  const docId = orderId.replace(/[^a-zA-Z0-9_-]/g, '-').slice(0, 128);
+  const ref = doc(db, 'orders', docId);
+  try {
+    await deleteDoc(ref);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `orders/${docId}`);
   }
 }
 
