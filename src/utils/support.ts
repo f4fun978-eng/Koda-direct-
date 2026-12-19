@@ -170,10 +170,29 @@ export function buildSupportMailtoHref(
   return `mailto:${encodeURIComponent(safeEmail)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
 }
 
+export function extractWhatsAppPhone(contact?: string): string {
+  const raw = (contact || '').trim();
+  if (!raw) return '';
+  // Look for a phone-like sequence (at least 10 digits with optional +, spaces, hyphens, parens)
+  const phoneMatch = raw.match(/(?:\+?\d[\d\s\-()]{8,18}\d)/);
+  if (!phoneMatch) return '';
+  let digits = phoneMatch[0].replace(/\D/g, '');
+  if (digits.startsWith('00')) {
+    digits = digits.slice(2);
+  }
+  if (digits.length === 11 && digits.startsWith('0')) {
+    digits = digits.slice(1);
+  }
+  if (digits.length === 10) return `91${digits}`;
+  if (digits.length >= 11 && digits.length <= 15) return digits;
+  return '';
+}
+
 export function buildSupportWhatsAppHref(
   storeName: string,
   ticketId: string,
-  input: SupportRequestInput
+  input: SupportRequestInput,
+  supportContact?: string
 ): string {
   const topicLabel =
     SUPPORT_TOPICS.find((t) => t.id === input.topic)?.label || 'General Support';
@@ -181,19 +200,26 @@ export function buildSupportWhatsAppHref(
     ? ` | Order: ${input.orderNumber.trim().toUpperCase()}`
     : '';
   const text = `${storeName} Support (${ticketId}) — ${topicLabel}${orderPart}\nFrom: ${input.name.trim()} (${input.email.trim()})\n${input.message.trim()}`;
-  return `https://wa.me/?text=${encodeURIComponent(text)}`;
+  const phone = extractWhatsAppPhone(supportContact);
+  return phone
+    ? `https://wa.me/${phone}?text=${encodeURIComponent(text)}`
+    : `https://wa.me/?text=${encodeURIComponent(text)}`;
 }
 
 export function buildOrderHelpWhatsAppHref(
   storeName: string,
   orderNumber: string,
   status: string,
-  paymentMethod: 'online_doorstep' | 'cod'
+  paymentMethod: 'online_doorstep' | 'cod',
+  supportContact?: string
 ): string {
   const paymentLabel =
     paymentMethod === 'cod' ? 'Cash on Delivery' : 'Pay Online at Your Doorstep';
   const text = `Hi ${storeName} Support, I need help with Order ${orderNumber} (Status: ${status}, Payment: ${paymentLabel}).`;
-  return `https://wa.me/?text=${encodeURIComponent(text)}`;
+  const phone = extractWhatsAppPhone(supportContact);
+  return phone
+    ? `https://wa.me/${phone}?text=${encodeURIComponent(text)}`
+    : `https://wa.me/?text=${encodeURIComponent(text)}`;
 }
 
 export function isSupportHash(hash: string): boolean {

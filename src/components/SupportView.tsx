@@ -17,6 +17,7 @@ import {
   SUPPORT_TOPICS,
   buildSupportMailtoHref,
   buildSupportWhatsAppHref,
+  extractWhatsAppPhone,
   filterFaqs,
   generateSupportTicketId,
   validateSupportRequest,
@@ -87,8 +88,14 @@ export function SupportView({
   const mailtoHref = ticketId
     ? buildSupportMailtoHref(storeSettings.storeName, supportEmail, ticketId, payload)
     : '#';
+  const sellerWhatsAppPhone = extractWhatsAppPhone(storeSettings.supportContact);
   const whatsappHref = ticketId
-    ? buildSupportWhatsAppHref(storeSettings.storeName, ticketId, payload)
+    ? buildSupportWhatsAppHref(
+        storeSettings.storeName,
+        ticketId,
+        payload,
+        storeSettings.supportContact
+      )
     : '#';
 
   const handleCopyTicket = async () => {
@@ -416,12 +423,19 @@ export function SupportView({
                     href={whatsappHref}
                     target="_blank"
                     rel="noopener noreferrer"
+                    data-testid="support-whatsapp-btn"
+                    onClick={() => void handleCopyTicket()}
                     className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl bg-[#256D4F] px-3 text-xs font-semibold text-white hover:bg-[#1D573F]"
                   >
                     <MessageCircle className="h-3.5 w-3.5" />
-                    <span>WhatsApp Chat</span>
+                    <span>{copied ? 'Opening WhatsApp (Copied)' : 'WhatsApp Chat'}</span>
                   </a>
                 </div>
+                {!sellerWhatsAppPhone && (
+                  <p className="text-[11px] text-[#52525B] dark:text-[#A1A1AA]">
+                    Tip: Add your WhatsApp number in Store Design to open direct chat. Message copies automatically when clicked.
+                  </p>
+                )}
               </div>
             )}
           </div>

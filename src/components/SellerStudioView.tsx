@@ -6,6 +6,7 @@ import {
   ImagePlus,
   Loader2,
   LogOut,
+  MessageCircle,
   Moon,
   Package,
   Palette,
@@ -58,6 +59,7 @@ import {
   type SkuFormatMode,
 } from '../utils/productRecognition';
 import { compressProductImageFile } from '../utils/imageUpload';
+import { extractWhatsAppPhone } from '../utils/support';
 import { ImageEditorModal } from './ImageEditorModal';
 import { StoreCustomizerSection } from './StoreCustomizerSection';
 import { SellerToolkitPanel } from './SellerToolkitPanel';
@@ -118,6 +120,36 @@ export function SellerStudioView({
   const [draftStock, setDraftStock] = useState('');
   const [statusFeedback, setStatusFeedback] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [quickWhatsApp, setQuickWhatsApp] = useState(storeSettings.supportContact || '');
+  const [editingQuickWhatsApp, setEditingQuickWhatsApp] = useState(false);
+  const [savingQuickWhatsApp, setSavingQuickWhatsApp] = useState(false);
+  const savedWhatsAppPhone = extractWhatsAppPhone(storeSettings.supportContact);
+
+  useEffect(() => {
+    setQuickWhatsApp(storeSettings.supportContact || '');
+  }, [storeSettings.supportContact]);
+
+  const handleSaveQuickWhatsApp = async (e: FormEvent) => {
+    e.preventDefault();
+    setActionError(null);
+    setStatusFeedback(null);
+    const cleaned = quickWhatsApp.trim().slice(0, 100);
+    const phone = extractWhatsAppPhone(cleaned);
+    if (!phone) {
+      setActionError('Enter a valid 10-digit WhatsApp number (for example, +91 98765 43210).');
+      return;
+    }
+    setSavingQuickWhatsApp(true);
+    try {
+      await onSaveStoreSettings({ ...storeSettings, supportContact: cleaned });
+      setEditingQuickWhatsApp(false);
+      setStatusFeedback(`WhatsApp inquiry chat enabled (+${phone}).`);
+    } catch (err) {
+      setActionError(extractFriendlyErrorMessage(err, 'Could not save WhatsApp number.'));
+    } finally {
+      setSavingQuickWhatsApp(false);
+    }
+  };
 
   // Add Product form state with automatic category/name-driven SKU, recognition & INR pricing
   const defaultCat: CategoryId = initialCategory || 'health-personal-care';
@@ -1081,10 +1113,76 @@ export function SellerStudioView({
             </div>
           </div>
 
+          {/* Direct WhatsApp Inquiry Number Bar (visible right in Seller Console) */}
+          {tab !== 'design' && (
+            <div
+              data-testid="seller-quick-whatsapp-bar"
+              className="mt-4 rounded-2xl border border-[#256D4F]/30 bg-[#F2F8F5] px-4 py-3 dark:border-[#6EC1A4]/25 dark:bg-[#13201B]"
+            >
+              {savedWhatsAppPhone && !editingQuickWhatsApp ? (
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <div className="flex items-center gap-2 font-semibold text-[#256D4F] dark:text-[#6EC1A4]">
+                    <MessageCircle className="h-4 w-4 shrink-0" />
+                    <span>WhatsApp Inquiry Chat Active: +{savedWhatsAppPhone}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setEditingQuickWhatsApp(true)}
+                    className="rounded-lg border border-[#256D4F]/30 bg-white px-3 py-1 font-semibold text-[#181411] hover:border-[#256D4F] dark:border-[#6EC1A4]/30 dark:bg-[#191715] dark:text-[#F4EFE6]"
+                  >
+                    Change Number
+                  </button>
+                </div>
+              ) : (
+                <form
+                  onSubmit={(e) => void handleSaveQuickWhatsApp(e)}
+                  className="flex flex-col gap-2 sm:flex-row sm:items-center"
+                >
+                  <div className="flex items-center gap-2 text-xs font-semibold text-[#181411] sm:shrink-0 dark:text-[#F4EFE6]">
+                    <MessageCircle className="h-4 w-4 text-[#256D4F] dark:text-[#6EC1A4]" />
+                    <span>WhatsApp Number:</span>
+                  </div>
+                  <input
+                    type="text"
+                    data-testid="seller-quick-whatsapp-input"
+                    maxLength={100}
+                    value={quickWhatsApp}
+                    onChange={(e) => setQuickWhatsApp(e.target.value)}
+                    placeholder="+91 98765 43210"
+                    className="h-9 min-w-0 flex-1 rounded-lg border border-[#256D4F]/35 bg-white px-3 text-xs text-[#181411] focus:border-[#256D4F] focus:outline-none dark:border-[#6EC1A4]/30 dark:bg-[#191715] dark:text-[#F4EFE6]"
+                  />
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="submit"
+                      data-testid="seller-quick-whatsapp-save"
+                      disabled={savingQuickWhatsApp}
+                      className="inline-flex h-9 items-center justify-center gap-1 rounded-lg bg-[#256D4F] px-4 text-xs font-semibold text-white hover:bg-[#1D573F] disabled:opacity-55"
+                    >
+                      <Check className="h-3.5 w-3.5" />
+                      <span>{savingQuickWhatsApp ? 'Saving...' : 'Save'}</span>
+                    </button>
+                    {editingQuickWhatsApp && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setQuickWhatsApp(storeSettings.supportContact || '');
+                          setEditingQuickWhatsApp(false);
+                        }}
+                        className="h-9 rounded-lg border border-[#CEC5B6] px-3 text-xs font-medium text-[#615850] dark:border-[#342F2A] dark:text-[#A39A90]"
+                      >
+                        Cancel
+                      </button>
+                    )}
+                  </div>
+                </form>
+              )}
+            </div>
+          )}
+
           {/* Mobile/Tablet Tab Bar */}
           <div className="mt-5 flex flex-wrap items-center justify-between gap-3 lg:hidden">
             <div
-              className="inline-flex max-w-full overflow-x-auto rounded-xl bg-[#EAE2D6] p-1 dark:bg-[#23201D]"
+              className="flex w-full flex-wrap gap-1 rounded-xl bg-[#EAE2D6] p-1 dark:bg-[#23201D]"
               role="tablist"
               aria-label="Seller tools"
             >

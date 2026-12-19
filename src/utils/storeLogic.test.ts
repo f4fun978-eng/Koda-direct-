@@ -626,6 +626,15 @@ test('free commerce toolkit: PIN code estimator, WhatsApp share, XSS-safe invoic
   assert.ok(decodedWa.includes('Adult Dog Kibble'));
   assert.ok(decodedWa.includes('28% OFF'));
   assert.ok(decodedWa.includes('KOVA Direct'));
+  assert.ok(decodedWa.includes('inquire about'));
+
+  const directWaUrl = buildWhatsAppProductShareUrl(
+    { name: 'Adult Dog Kibble', price: 649, originalPrice: 899, unitLabel: '2 kg' },
+    'KOVA Direct',
+    'https://store.example.com/#/product/kd-pet-01',
+    '+91 98765 43210'
+  );
+  assert.ok(directWaUrl.startsWith('https://wa.me/919876543210?text='));
 
   // XSS-safe HTML tax invoice generation
   const sampleOrder = {

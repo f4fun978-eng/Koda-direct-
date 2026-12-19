@@ -9,6 +9,7 @@ import type {
   StoreBackdropStyle,
   StoreSettings,
 } from '../types/store';
+import { extractWhatsAppPhone } from './support';
 
 export const FREE_SHIPPING_THRESHOLD = 499;
 export const STANDARD_SHIPPING_FEE = 49;
@@ -929,15 +930,27 @@ export function estimateDeliveryByPincode(
   };
 }
 
-export function buildWhatsAppProductShareUrl(
+export function buildWhatsAppProductMessage(
   product: Pick<Product, 'name' | 'price' | 'originalPrice' | 'unitLabel'>,
   storeName: string,
   productUrl: string
 ): string {
   const discount = calculateDiscount(product.originalPrice, product.price);
   const discountText = discount.hasDiscount ? ` (${discount.discountPercent}% OFF)` : '';
-  const message = `${product.name} (${product.unitLabel}) — ${formatInr(product.price)}${discountText} on ${storeName}. Shop direct: ${productUrl}`;
-  return `https://wa.me/?text=${encodeURIComponent(message)}`;
+  return `Hi ${storeName}, I would like to inquire about ${product.name} (${product.unitLabel}) — ${formatInr(product.price)}${discountText}. Product link: ${productUrl}`;
+}
+
+export function buildWhatsAppProductShareUrl(
+  product: Pick<Product, 'name' | 'price' | 'originalPrice' | 'unitLabel'>,
+  storeName: string,
+  productUrl: string,
+  supportContact?: string
+): string {
+  const message = buildWhatsAppProductMessage(product, storeName, productUrl);
+  const phone = extractWhatsAppPhone(supportContact);
+  return phone
+    ? `https://wa.me/${phone}?text=${encodeURIComponent(message)}`
+    : `https://wa.me/?text=${encodeURIComponent(message)}`;
 }
 
 export function escapeHtml(value: string): string {

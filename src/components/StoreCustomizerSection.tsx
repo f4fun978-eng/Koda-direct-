@@ -3,6 +3,7 @@ import {
   Check,
   ExternalLink,
   Megaphone,
+  MessageCircle,
   Palette,
   RotateCcw,
   Sparkles,
@@ -23,6 +24,7 @@ import {
   validateStoreSettings,
 } from '../utils/storeLogic';
 import { compressProductImageFile } from '../utils/imageUpload';
+import { extractWhatsAppPhone } from '../utils/support';
 
 interface StoreCustomizerSectionProps {
   settings: StoreSettings;
@@ -94,6 +96,35 @@ export function StoreCustomizerSection({
       setSuccessMsg('Store design saved and published live across your storefront.');
     } catch (err) {
       setError(extractFriendlyErrorMessage(err, 'Could not publish store design changes.'));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleSaveWhatsAppOnly = async () => {
+    setError(null);
+    setSuccessMsg(null);
+    const cleanedContact = draft.supportContact.trim().slice(0, 100);
+    const phone = extractWhatsAppPhone(cleanedContact);
+    if (!phone) {
+      setError('Please enter a valid 10-digit WhatsApp number (for example, +91 98765 43210).');
+      return;
+    }
+    const nextSettings: StoreSettings = {
+      ...settings,
+      supportContact: cleanedContact,
+    };
+    const validationError = validateStoreSettings(nextSettings);
+    if (validationError) {
+      setError(validationError);
+      return;
+    }
+    setSaving(true);
+    try {
+      await onSaveSettings(nextSettings);
+      setSuccessMsg(`WhatsApp inquiry number saved (+${phone}). Product, order, and support buttons now open your chat directly.`);
+    } catch (err) {
+      setError(extractFriendlyErrorMessage(err, 'Could not save WhatsApp number.'));
     } finally {
       setSaving(false);
     }
@@ -240,6 +271,62 @@ export function StoreCustomizerSection({
               </div>
             </div>
           </div>
+        </div>
+      </div>
+
+      {/* Quick Top Card: WhatsApp & Support Contact */}
+      <div
+        id="whatsapp-contact-section"
+        data-testid="customizer-whatsapp-card"
+        className="rounded-2xl border border-[#256D4F]/35 bg-[#F2F8F5] p-5 sm:p-6 dark:border-[#6EC1A4]/30 dark:bg-[#13201B]"
+      >
+        <div className="flex items-center gap-2 border-b border-[#256D4F]/20 pb-3 dark:border-[#6EC1A4]/20">
+          <MessageCircle className="h-4 w-4 text-[#256D4F] dark:text-[#6EC1A4]" />
+          <h2 className="text-base font-bold text-[#181411] dark:text-[#F4EFE6]">
+            WhatsApp &amp; Support Contact
+          </h2>
+        </div>
+
+        <p className="mt-2.5 text-xs text-[#46403B] dark:text-[#C4BBB0]">
+          Add your 10-digit WhatsApp number so product inquiry, order help, and support buttons open your chat directly with a pre-typed message.
+        </p>
+
+        <div className="mt-3 flex flex-col gap-2.5 sm:flex-row sm:items-start">
+          <div className="flex-1">
+            <label htmlFor="custom-support-contact" className="sr-only">
+              WhatsApp / Support Contact
+            </label>
+            <input
+              id="custom-support-contact"
+              data-testid="customizer-support-contact"
+              type="text"
+              maxLength={100}
+              value={draft.supportContact}
+              onChange={(e) => updateField('supportContact', e.target.value)}
+              placeholder="+91 98765 43210"
+              className="h-11 w-full rounded-xl border border-[#256D4F]/35 bg-white px-3.5 text-sm text-[#181411] focus:border-[#256D4F] focus:outline-none dark:border-[#6EC1A4]/30 dark:bg-[#191715] dark:text-[#F4EFE6]"
+            />
+            {extractWhatsAppPhone(draft.supportContact) ? (
+              <p className="mt-1.5 text-[11px] font-semibold text-[#256D4F] dark:text-[#6EC1A4]">
+                Direct WhatsApp chat enabled (+{extractWhatsAppPhone(draft.supportContact)})
+              </p>
+            ) : (
+              <p className="mt-1.5 text-[11px] text-[#615850] dark:text-[#A39A90]">
+                Example: +91 98765 43210 or 9876543210
+              </p>
+            )}
+          </div>
+
+          <button
+            type="button"
+            disabled={saving}
+            data-testid="customizer-save-whatsapp-btn"
+            onClick={() => void handleSaveWhatsAppOnly()}
+            className="inline-flex h-11 shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#256D4F] px-5 text-xs font-semibold text-white transition-colors hover:bg-[#1D573F] disabled:opacity-55"
+          >
+            <Check className="h-4 w-4" />
+            <span>{saving ? 'Saving...' : 'Save Number'}</span>
+          </button>
         </div>
       </div>
 
@@ -639,12 +726,12 @@ export function StoreCustomizerSection({
         </div>
       </div>
 
-      {/* Card 4: Shipping Rates, Support & Footer */}
+      {/* Card 4: Shipping Rates & Footer */}
       <div className="rounded-2xl border border-[#DDD6CA] bg-[#FFFEFA] p-5 sm:p-6 dark:border-[#2B2723] dark:bg-[#191715]">
         <div className="flex items-center gap-2 border-b border-[#EAE2D6] pb-3.5 dark:border-[#2B2723]">
           <Truck className="h-4 w-4 text-[#2F4F44] dark:text-[#6EC1A4]" />
           <h2 className="text-base font-bold text-[#181411] dark:text-[#F4EFE6]">
-            Shipping Rules, Support &amp; Footer
+            Shipping Rules &amp; Footer
           </h2>
         </div>
 
@@ -691,25 +778,7 @@ export function StoreCustomizerSection({
             />
           </div>
 
-          <div>
-            <label
-              htmlFor="custom-support-contact"
-              className="block text-xs font-semibold text-[#181411] dark:text-[#F4EFE6]"
-            >
-              Support Contact / Promise
-            </label>
-            <input
-              id="custom-support-contact"
-              type="text"
-              maxLength={100}
-              value={draft.supportContact}
-              onChange={(e) => updateField('supportContact', e.target.value)}
-              placeholder="WhatsApp / Call +91 98765 43210"
-              className="mt-1.5 h-11 w-full rounded-xl border border-[#CEC5B6] bg-white px-3 text-sm text-[#181411] dark:border-[#342F2A] dark:bg-[#221F1C] dark:text-[#F4EFE6]"
-            />
-          </div>
-
-          <div>
+          <div className="sm:col-span-2">
             <label
               htmlFor="custom-footer-tagline"
               className="block text-xs font-semibold text-[#181411] dark:text-[#F4EFE6]"

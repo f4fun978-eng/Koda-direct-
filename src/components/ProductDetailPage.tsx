@@ -24,6 +24,7 @@ import { getCategorySizeChart, getDepartmentById } from '../data/catalog';
 import {
   STANDARD_SHIPPING_FEE,
   buildProductHash,
+  buildWhatsAppProductMessage,
   buildWhatsAppProductShareUrl,
   calculateDiscount,
   computePackPrice,
@@ -87,6 +88,7 @@ export function ProductDetailPage({
   const [justAdded, setJustAdded] = useState(false);
   const [showSizeChart, setShowSizeChart] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
+  const [copiedWhatsApp, setCopiedWhatsApp] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const initialPin = savedPincode || savedAddress?.postalCode || '';
@@ -216,15 +218,35 @@ export function ProductDetailPage({
               storeName,
               typeof window !== 'undefined'
                 ? `${window.location.origin}${window.location.pathname}${buildProductHash(product.id)}`
-                : buildProductHash(product.id)
+                : buildProductHash(product.id),
+              supportContact
             )}
             target="_blank"
             rel="noopener noreferrer"
             data-testid="pdp-whatsapp-share"
+            title="Inquire about this product on WhatsApp"
+            onClick={() => {
+              const url =
+                typeof window !== 'undefined'
+                  ? `${window.location.origin}${window.location.pathname}${buildProductHash(product.id)}`
+                  : buildProductHash(product.id);
+              const text = buildWhatsAppProductMessage(
+                { ...product, price: unitPrice, originalPrice: unitOriginalPrice, unitLabel: selectedPack },
+                storeName,
+                url
+              );
+              try {
+                void navigator.clipboard?.writeText(text);
+              } catch {
+                // ignore clipboard restrictions
+              }
+              setCopiedWhatsApp(true);
+              window.setTimeout(() => setCopiedWhatsApp(false), 2200);
+            }}
             className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#2F4F44]/35 bg-[#F2F6F4] px-3 text-xs font-semibold text-[#2F4F44] transition-colors hover:bg-[#2F4F44] hover:text-white dark:border-[#5D9B84]/40 dark:bg-[#1A2A24] dark:text-[#84D5B8] dark:hover:bg-[#2F4F44] dark:hover:text-white"
           >
             <MessageCircle className="h-3.5 w-3.5" />
-            <span>WhatsApp</span>
+            <span>{copiedWhatsApp ? 'Opening · Copied' : 'WhatsApp'}</span>
           </a>
 
           <button

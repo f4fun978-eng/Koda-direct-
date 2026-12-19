@@ -5,6 +5,7 @@ import {
   buildOrderHelpWhatsAppHref,
   buildSupportMailtoHref,
   buildSupportWhatsAppHref,
+  extractWhatsAppPhone,
   filterFaqs,
   generateSupportTicketId,
   isSupportHash,
@@ -73,4 +74,23 @@ test('support ticket and free mailto/WhatsApp links encode details cleanly', () 
 
   assert.equal(isSupportHash('#/support'), true);
   assert.equal(isSupportHash('#/catalog'), false);
+
+  // Seller phone extraction & direct chat URLs
+  assert.equal(extractWhatsAppPhone('WhatsApp / Call +91 98765 43210'), '919876543210');
+  assert.equal(extractWhatsAppPhone('9876543210'), '919876543210');
+  assert.equal(extractWhatsAppPhone('09876543210'), '919876543210');
+  assert.equal(extractWhatsAppPhone('0091 98765 43210'), '919876543210');
+  assert.equal(extractWhatsAppPhone('48-hour damage replacement'), '');
+
+  const directWa = buildSupportWhatsAppHref('KOVA Direct', id, input, 'WhatsApp +91 98765 43210');
+  assert.ok(directWa.startsWith('https://wa.me/919876543210?text='));
+
+  const directOrderWa = buildOrderHelpWhatsAppHref(
+    'KOVA Direct',
+    'KD-300400',
+    'confirmed',
+    'online_doorstep',
+    '9876543210'
+  );
+  assert.ok(directOrderWa.startsWith('https://wa.me/919876543210?text='));
 });

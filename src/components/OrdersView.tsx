@@ -36,6 +36,22 @@ export function OrdersView({
   const [busyId, setBusyId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [invoiceOrder, setInvoiceOrder] = useState<OrderRecord | null>(null);
+  const [copiedHelpId, setCopiedHelpId] = useState<string | null>(null);
+
+  const handleWhatsAppHelpClick = (order: OrderRecord) => {
+    const paymentLabel =
+      order.paymentMethod === 'cod' ? 'Cash on Delivery' : 'Pay Online at Your Doorstep';
+    const text = `Hi ${storeName} Support, I need help with Order ${order.orderNumber} (Status: ${order.status}, Payment: ${paymentLabel}).`;
+    try {
+      void navigator.clipboard?.writeText(text);
+    } catch {
+      // ignore clipboard restrictions
+    }
+    setCopiedHelpId(order.id);
+    window.setTimeout(() => {
+      setCopiedHelpId((cur) => (cur === order.id ? null : cur));
+    }, 2200);
+  };
 
   const normalized = lookup.trim().toLowerCase();
   const visibleOrders = normalized
@@ -232,14 +248,16 @@ export function OrdersView({
                         storeName,
                         order.orderNumber,
                         order.status,
-                        order.paymentMethod
+                        order.paymentMethod,
+                        supportContact
                       )}
                       target="_blank"
                       rel="noopener noreferrer"
+                      onClick={() => handleWhatsAppHelpClick(order)}
                       className="inline-flex items-center gap-1.5 rounded-lg border border-[#2F4F44]/30 bg-[#F2F6F4] px-3 py-1.5 text-xs font-semibold text-[#2F4F44] transition-colors hover:bg-[#2F4F44] hover:text-white dark:border-[#6EC1A4]/30 dark:bg-[#172620] dark:text-[#8CC6B0] dark:hover:bg-[#2F4F44] dark:hover:text-white whitespace-nowrap"
                     >
                       <MessageCircle className="h-3.5 w-3.5" />
-                      <span>Get Help</span>
+                      <span>{copiedHelpId === order.id ? 'Copied · WhatsApp' : 'Get Help'}</span>
                     </a>
                     {order.status === 'confirmed' && (
                       <button
