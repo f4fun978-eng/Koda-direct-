@@ -5,7 +5,7 @@ export interface CompressedUploadResult {
   height: number;
 }
 
-const MAX_DATA_URL_CHARS = 115_000;
+const MAX_DATA_URL_CHARS = 95_000;
 const ACCEPTED_MIME = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/avif']);
 
 function loadImageElement(src: string): Promise<HTMLImageElement> {
@@ -32,10 +32,51 @@ function readFileAsDataUrl(file: File): Promise<string> {
   });
 }
 
+export function compressCanvasToDataUrl(
+  sourceCanvas: HTMLCanvasElement,
+  maxChars = MAX_DATA_URL_CHARS
+): CompressedUploadResult {
+  const workCanvas = document.createElement('canvas');
+  const workCtx = workCanvas.getContext('2d');
+  if (!workCtx) {
+    throw new Error('Browser canvas unavailable for image optimization.');
+  }
+
+  const maxDimensions = [760, 640, 520, 420];
+  const qualities = [0.8, 0.7, 0.6, 0.48];
+  const srcW = sourceCanvas.width || 640;
+  const srcH = sourceCanvas.height || 480;
+
+  for (const maxDim of maxDimensions) {
+    const scale = Math.min(1, maxDim / Math.max(srcW, srcH));
+    const width = Math.max(1, Math.round(srcW * scale));
+    const height = Math.max(1, Math.round(srcH * scale));
+    workCanvas.width = width;
+    workCanvas.height = height;
+    workCtx.fillStyle = '#F5F1E9';
+    workCtx.fillRect(0, 0, width, height);
+    workCtx.drawImage(sourceCanvas, 0, 0, width, height);
+
+    for (const quality of qualities) {
+      const candidate = workCanvas.toDataURL('image/jpeg', quality);
+      if (candidate.length <= maxChars) {
+        return {
+          dataUrl: candidate,
+          sizeKb: Math.max(1, Math.round((candidate.length * 3) / 4 / 1024)),
+          width,
+          height,
+        };
+      }
+    }
+  }
+
+  throw new Error('This edited image could not be compressed small enough. Try zooming in or using a simpler photo.');
+}
+
 /**
  * Compresses any user-uploaded photo (even multi-MB mobile camera photos)
- * into a crisp 4:3-friendly JPEG/WebP data URL strictly bounded under 115 KB
- * so it displays sharply and syncs cleanly across devices.
+ * into a crisp JPEG data URL strictly bounded under 95 KB so up to 5 images
+ * fit comfortably inside a single product record and load fast on mobile.
  */
 export async function compressProductImageFile(file: File): Promise<CompressedUploadResult> {
   if (!file.type || (!file.type.startsWith('image/') && !ACCEPTED_MIME.has(file.type))) {
@@ -54,33 +95,17 @@ export async function compressProductImageFile(file: File): Promise<CompressedUp
     throw new Error('Browser canvas unavailable for image optimization.');
   }
 
-  const maxDimensions = [760, 640, 520, 420];
-  const qualities = [0.82, 0.72, 0.62, 0.5];
+  const maxDim = 760;
+  const scale = Math.min(1, maxDim / Math.max(img.naturalWidth || 1, img.naturalHeight || 1));
+  const width = Math.max(1, Math.round((img.naturalWidth || maxDim) * scale));
+  const height = Math.max(1, Math.round((img.naturalHeight || maxDim) * scale));
+  canvas.width = width;
+  canvas.height = height;
 
-  for (const maxDim of maxDimensions) {
-    const scale = Math.min(1, maxDim / Math.max(img.naturalWidth || 1, img.naturalHeight || 1));
-    const width = Math.max(1, Math.round((img.naturalWidth || maxDim) * scale));
-    const height = Math.max(1, Math.round((img.naturalHeight || maxDim) * scale));
-    canvas.width = width;
-    canvas.height = height;
+  // Fill warm white backdrop in case PNG has transparency
+  ctx.fillStyle = '#F5F1E9';
+  ctx.fillRect(0, 0, width, height);
+  ctx.drawImage(img, 0, 0, width, height);
 
-    // Fill warm white backdrop in case PNG has transparency
-    ctx.fillStyle = '#F5F1E9';
-    ctx.fillRect(0, 0, width, height);
-    ctx.drawImage(img, 0, 0, width, height);
-
-    for (const quality of qualities) {
-      const candidate = canvas.toDataURL('image/jpeg', quality);
-      if (candidate.length <= MAX_DATA_URL_CHARS) {
-        return {
-          dataUrl: candidate,
-          sizeKb: Math.max(1, Math.round((candidate.length * 3) / 4 / 1024)),
-          width,
-          height,
-        };
-      }
-    }
-  }
-
-  throw new Error('This image could not be compressed small enough. Try cropping or using a simpler photo.');
+  return compressCanvasToDataUrl(canvas, MAX_DATA_URL_CHARS);
 }

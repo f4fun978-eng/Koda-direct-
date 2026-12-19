@@ -345,6 +345,7 @@ export interface CheckoutValidationErrors {
   shippingAddress?: string;
   postalCode?: string;
   acceptedFinalSale?: string;
+  ageConsentAccepted?: string;
 }
 
 export function validateCheckoutInput(input: CheckoutInput): CheckoutValidationErrors {
@@ -373,6 +374,10 @@ export function validateCheckoutInput(input: CheckoutInput): CheckoutValidationE
   if (!input.acceptedFinalSale) {
     errors.acceptedFinalSale = 'Please acknowledge the non-returnable final sale policy.';
   }
+  if (!input.ageConsentAccepted) {
+    errors.ageConsentAccepted =
+      'Please confirm you are 18+ or placing this order with parent/guardian consent.';
+  }
 
   return errors;
 }
@@ -388,6 +393,26 @@ export function isSafeImageUrl(rawUrl: string | undefined | null): boolean {
   return isHttps || isLocalAsset || isSafeDataImage;
 }
 
+export const MAX_PRODUCT_IMAGES = 5;
+
+export function getProductGalleryImages(product: Pick<Product, 'image' | 'images'>): string[] {
+  const fromArray = Array.isArray(product.images)
+    ? product.images.map((u) => (typeof u === 'string' ? u.trim() : '')).filter(Boolean)
+    : [];
+  const merged: string[] = [];
+  for (const url of fromArray) {
+    if (!merged.includes(url)) merged.push(url);
+    if (merged.length >= MAX_PRODUCT_IMAGES) break;
+  }
+  const cover = product.image?.trim();
+  if (merged.length === 0 && cover) {
+    merged.push(cover);
+  } else if (cover && !merged.includes(cover) && merged.length < MAX_PRODUCT_IMAGES) {
+    merged.unshift(cover);
+  }
+  return merged;
+}
+
 export function validateProductMutation(input: {
   sku: string;
   name: string;
@@ -396,6 +421,7 @@ export function validateProductMutation(input: {
   originalPrice?: number;
   stock: number;
   imageUrl?: string;
+  images?: string[];
   packOptions?: string[];
 }): string | null {
   const sku = input.sku.trim().toUpperCase();
@@ -448,6 +474,21 @@ export function validateProductMutation(input: {
       return 'Product image must be an uploaded JPG/PNG/WebP photo or a valid https:// URL.';
     }
   }
+  if (input.images !== undefined) {
+    if (input.images.length > MAX_PRODUCT_IMAGES) {
+      return `Upload up to ${MAX_PRODUCT_IMAGES} product images.`;
+    }
+    for (const imgUrl of input.images) {
+      const clean = (imgUrl || '').trim();
+      if (!clean) continue;
+      if (clean.length > 120000) {
+        return 'Each uploaded image must be under 120 KB after compression.';
+      }
+      if (!isSafeImageUrl(clean)) {
+        return 'All product images must be uploaded JPG/PNG/WebP photos or valid https:// URLs.';
+      }
+    }
+  }
   return null;
 }
 
@@ -456,6 +497,7 @@ export interface GmailAuthValidationErrors {
   email?: string;
   password?: string;
   confirmPassword?: string;
+  ageConsent?: string;
 }
 
 export function validateGmailAuthInput(input: {
@@ -464,6 +506,7 @@ export function validateGmailAuthInput(input: {
   email: string;
   password: string;
   confirmPassword?: string;
+  ageConsentAccepted?: boolean;
 }): GmailAuthValidationErrors {
   const errors: GmailAuthValidationErrors = {};
   const email = input.email.trim().toLowerCase();
@@ -472,6 +515,10 @@ export function validateGmailAuthInput(input: {
     const name = (input.fullName || '').trim();
     if (name.length < 2 || name.length > 100) {
       errors.fullName = 'Enter your name (2–100 characters).';
+    }
+    if (input.ageConsentAccepted === false) {
+      errors.ageConsent =
+        'Confirm you are 18+ or have parent/guardian permission to create an account.';
     }
   }
 
@@ -557,10 +604,10 @@ export const DEFAULT_STORE_SETTINGS: StoreSettings = {
   secondaryColor: '#2F4F44',
   showAnnouncement: false,
   announcementText:
-    'Free express shipping on orders ₹499+ · Cash on Delivery available across India',
+    'Free tracked shipping on orders ₹499+ · Cash on Delivery available where serviceable',
   freeShippingThreshold: FREE_SHIPPING_THRESHOLD,
   standardShippingFee: STANDARD_SHIPPING_FEE,
-  supportContact: '48-Hr Transit Damage Replacement',
+  supportContact: '48-Hr Transit Damage Replacement (photo proof required)',
   footerTagline: '10-Category Online Direct Storefront',
   backdropStyle: 'blueprint',
   show3DShowroom: true,
@@ -867,13 +914,13 @@ export function estimateDeliveryByPincode(
   const freeShippingEligible =
     freeShippingThreshold <= 0 || orderAmount >= freeShippingThreshold;
   const shippingNote = freeShippingEligible
-    ? 'Eligible for Free Express Delivery'
+    ? 'Eligible for Free Standard Delivery (no hidden fees)'
     : `Standard delivery ${formatInr(standardShippingFee)} (Free over ${formatInr(freeShippingThreshold)})`;
 
   return {
     valid: true,
     pincode,
-    regionLabel: `${zone.label}${isMetro ? ' · Metro Express' : ''}`,
+    regionLabel: `${zone.label}${isMetro ? ' · Metro Delivery' : ''}`,
     etaDays,
     codAvailable: true,
     freeShippingEligible,
@@ -918,7 +965,7 @@ export function buildOrderInvoiceHtml(
     timeStyle: 'short',
   });
   const paymentLabel =
-    order.paymentMethod === 'cod' ? 'Cash on Delivery (COD)' : 'Online Prepaid';
+    order.paymentMethod === 'cod' ? 'Cash on Delivery (COD)' : 'Pay Online at Your Doorstep';
   const rows = order.itemSummaries
     .map(
       (line, idx) =>
@@ -978,8 +1025,8 @@ export function buildOrderInvoiceHtml(
         <span>Total Paid / Due</span><span style="font-family:monospace;">${escapeHtml(formatInr(order.total))}</span>
       </div>
     </div>
-    <p style="margin-top:28px;padding-top:16px;border-top:1px solid #eae2d6;font-size:11px;color:#615850;">
-      Factory-sealed direct goods (non-returnable final sale; ${safeSupport}). Generated free by ${safeStore}.
+    <p style="margin-top:28px;padding-top:16px;border-top:1px solid #eae2d6;font-size:11px;color:#5c534b;">
+      Sealed direct goods (non-returnable final sale; ${safeSupport}). Prices shown in INR are inclusive of applicable taxes with zero hidden fees. To opt out of promotional emails or request data deletion, open the store footer links (#/legal/unsubscribe or #/legal/delete-data).
     </p>
   </div>
 </body>
@@ -1280,7 +1327,7 @@ export function parseProductsCsv(
 export interface DetailedSellerAnalytics {
   totalInventoryValue: number;
   averageOrderValue: number;
-  prepaidOrderCount: number;
+  onlineDoorstepOrderCount: number;
   codOrderCount: number;
   lowStockProducts: Product[];
   outOfStockProducts: Product[];
@@ -1298,7 +1345,9 @@ export function computeDetailedSellerAnalytics(
   const totalRevenue = nonCancelled.reduce((sum, o) => sum + o.total, 0);
   const averageOrderValue =
     nonCancelled.length > 0 ? Math.round(totalRevenue / nonCancelled.length) : 0;
-  const prepaidOrderCount = nonCancelled.filter((o) => o.paymentMethod === 'prepaid').length;
+  const onlineDoorstepOrderCount = nonCancelled.filter(
+    (o) => o.paymentMethod === 'online_doorstep'
+  ).length;
   const codOrderCount = nonCancelled.filter((o) => o.paymentMethod === 'cod').length;
   const outOfStockProducts = products.filter((p) => p.stock <= 0);
   const lowStockProducts = products.filter((p) => p.stock > 0 && p.stock <= 10);
@@ -1317,7 +1366,7 @@ export function computeDetailedSellerAnalytics(
   return {
     totalInventoryValue,
     averageOrderValue,
-    prepaidOrderCount,
+    onlineDoorstepOrderCount,
     codOrderCount,
     lowStockProducts,
     outOfStockProducts,

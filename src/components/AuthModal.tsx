@@ -29,6 +29,7 @@ export function AuthModal({
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [ageConsentAccepted, setAgeConsentAccepted] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<GmailAuthValidationErrors>({});
   const [serverError, setServerError] = useState<string | null>(null);
@@ -61,6 +62,7 @@ export function AuthModal({
       email,
       password,
       confirmPassword,
+      ageConsentAccepted,
     });
     setFieldErrors(errors);
     if (Object.keys(errors).length > 0) return;
@@ -100,7 +102,7 @@ export function AuthModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-0 sm:items-center sm:p-4"
+      className="fixed inset-0 z-[60] flex items-end justify-center bg-black/60 p-0 sm:items-center sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="auth-modal-title"
@@ -146,11 +148,18 @@ export function AuthModal({
             type="button"
             role="tab"
             aria-selected={mode === 'signin'}
+            tabIndex={mode === 'signin' ? 0 : -1}
             onClick={() => switchMode('signin')}
+            onKeyDown={(e) => {
+              if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+                e.preventDefault();
+                switchMode('signup');
+              }
+            }}
             className={`h-9 rounded-lg text-xs font-semibold transition-colors ${
               mode === 'signin'
                 ? 'bg-[#FFFEFA] text-[#181411] shadow-xs dark:bg-[#171513] dark:text-[#F4EFE6]'
-                : 'text-[#615850] hover:text-[#181411] dark:text-[#A39A90] dark:hover:text-[#F4EFE6]'
+                : 'text-[#5C534B] hover:text-[#181411] dark:text-[#B8AFA4] dark:hover:text-[#F4EFE6]'
             }`}
           >
             Sign In
@@ -159,11 +168,18 @@ export function AuthModal({
             type="button"
             role="tab"
             aria-selected={mode === 'signup'}
+            tabIndex={mode === 'signup' ? 0 : -1}
             onClick={() => switchMode('signup')}
+            onKeyDown={(e) => {
+              if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+                e.preventDefault();
+                switchMode('signin');
+              }
+            }}
             className={`h-9 rounded-lg text-xs font-semibold transition-colors ${
               mode === 'signup'
                 ? 'bg-[#FFFEFA] text-[#181411] shadow-xs dark:bg-[#171513] dark:text-[#F4EFE6]'
-                : 'text-[#615850] hover:text-[#181411] dark:text-[#A39A90] dark:hover:text-[#F4EFE6]'
+                : 'text-[#5C534B] hover:text-[#181411] dark:text-[#B8AFA4] dark:hover:text-[#F4EFE6]'
             }`}
           >
             Create Account
@@ -180,7 +196,7 @@ export function AuthModal({
                 Full Name
               </label>
               <div className="relative mt-1.5">
-                <UserIcon className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#857A70]" />
+                <UserIcon className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#5C534B] dark:text-[#B8AFA4]" aria-hidden="true" />
                 <input
                   id="auth-name"
                   type="text"
@@ -205,7 +221,7 @@ export function AuthModal({
               Gmail Address
             </label>
             <div className="relative mt-1.5">
-              <Mail className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#857A70]" />
+              <Mail className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#5C534B] dark:text-[#B8AFA4]" aria-hidden="true" />
               <input
                 id="auth-email"
                 type="email"
@@ -229,7 +245,7 @@ export function AuthModal({
               {mode === 'signup' ? 'Create Password' : 'Password'}
             </label>
             <div className="relative mt-1.5">
-              <Lock className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#857A70]" />
+              <Lock className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#5C534B] dark:text-[#B8AFA4]" aria-hidden="true" />
               <input
                 id="auth-password"
                 type={showPassword ? 'text' : 'password'}
@@ -262,7 +278,7 @@ export function AuthModal({
                 Confirm Password
               </label>
               <div className="relative mt-1.5">
-                <Lock className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#857A70]" />
+                <Lock className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#5C534B] dark:text-[#B8AFA4]" aria-hidden="true" />
                 <input
                   id="auth-confirm"
                   type={showPassword ? 'text' : 'password'}
@@ -278,6 +294,27 @@ export function AuthModal({
                   {fieldErrors.confirmPassword}
                 </p>
               )}
+
+              <div className="mt-3.5 rounded-xl border border-[#DDD6CA] bg-[#F5F1E9] p-3 dark:border-[#2F2B26] dark:bg-[#221F1C]">
+                <label className="flex cursor-pointer items-start gap-2.5 text-xs text-[#181411] dark:text-[#F4EFE6]">
+                  <input
+                    id="auth-age-consent"
+                    data-testid="auth-age-consent-checkbox"
+                    type="checkbox"
+                    checked={ageConsentAccepted}
+                    onChange={(e) => setAgeConsentAccepted(e.target.checked)}
+                    className="mt-0.5 h-4 w-4 shrink-0 rounded border-[#8F8579] accent-[#2F4F44]"
+                  />
+                  <span>
+                    I confirm that I am <strong>18 years or older</strong>, or creating this account with verifiable parent/guardian consent.
+                  </span>
+                </label>
+                {fieldErrors.ageConsent && (
+                  <p role="alert" className="mt-1.5 text-xs font-medium text-[#A13221] dark:text-[#F29C8B]">
+                    {fieldErrors.ageConsent}
+                  </p>
+                )}
+              </div>
             </div>
           )}
 
@@ -307,7 +344,7 @@ export function AuthModal({
 
         <div className="my-4 flex items-center gap-3">
           <div className="h-px flex-1 bg-[#DDD6CA] dark:bg-[#2E2A25]" />
-          <span className="text-[11px] font-medium text-[#857A70]">or continue instantly</span>
+          <span className="text-[11px] font-medium text-[#5C534B] dark:text-[#B8AFA4]">or continue instantly</span>
           <div className="h-px flex-1 bg-[#DDD6CA] dark:bg-[#2E2A25]" />
         </div>
 

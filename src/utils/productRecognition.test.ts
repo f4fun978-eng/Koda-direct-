@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   buildAutoSku,
+  buildSmartSizeOptions,
   extractMatchingSizeFromText,
   extractNameFromFileName,
   recognizeProductFromInput,
@@ -106,4 +107,73 @@ test('recognizeProductFromInput identifies category, unit, and title across all 
   assert.equal(coffee?.suggestedUnitLabel, '500 g');
 
   assert.equal(recognizeProductFromInput({ name: 'xyz' }), null);
+});
+
+test('buildSmartSizeOptions extracts arbitrary ml, g, kg, and pack measurements first', () => {
+  const mist = buildSmartSizeOptions({
+    name: 'Botanical Rose Face Mist 150ml',
+    categoryId: 'beauty-grooming',
+  });
+  assert.equal(mist.primaryUnit, '150 ml');
+  assert.equal(mist.options[0], '150 ml');
+  assert.equal(mist.isExplicit, true);
+
+  const oats = buildSmartSizeOptions({
+    name: 'Organic Rolled Oats 750g',
+    categoryId: 'food-beverages',
+  });
+  assert.equal(oats.primaryUnit, '750 g');
+  assert.equal(oats.options[0], '750 g');
+
+  const rice = buildSmartSizeOptions({
+    name: 'Aged Basmati Rice 1.5kg',
+    categoryId: 'food-beverages',
+  });
+  assert.equal(rice.primaryUnit, '1.5 kg');
+  assert.equal(rice.options[0], '1.5 kg');
+
+  const pack = buildSmartSizeOptions({
+    name: 'Ceramic Espresso Cups Pack of 3',
+    categoryId: 'home-kitchen',
+  });
+  assert.equal(pack.primaryUnit, 'Pack of 3');
+  assert.equal(pack.options[0], 'Pack of 3');
+});
+
+test('buildSmartSizeOptions suggests right size/gram/ml ladder from product name without numbers', () => {
+  const honey = buildSmartSizeOptions({
+    name: 'Organic Forest Honey',
+    categoryId: 'food-beverages',
+  });
+  assert.equal(honey.primaryUnit, '500 g');
+  assert.ok(honey.options.includes('250 g') && honey.options.includes('1 kg'));
+  assert.equal(honey.isExplicit, false);
+
+  const serum = buildSmartSizeOptions({
+    name: 'Vitamin C Glow Serum',
+    categoryId: 'beauty-grooming',
+  });
+  assert.equal(serum.primaryUnit, '30 ml');
+  assert.ok(serum.options.includes('15 ml') && serum.options.includes('50 ml'));
+
+  const hoodie = buildSmartSizeOptions({
+    name: 'Heavyweight Cotton Hoodie',
+    categoryId: 'fashion-accessories',
+  });
+  assert.equal(hoodie.primaryUnit, 'M');
+  assert.ok(hoodie.options.includes('S') && hoodie.options.includes('XL'));
+
+  const cable = buildSmartSizeOptions({
+    name: 'USB-C Braided Cable',
+    categoryId: 'electronic-accessories',
+  });
+  assert.equal(cable.primaryUnit, '1.5 m');
+  assert.ok(cable.options.includes('1 m') && cable.options.includes('2 m'));
+
+  const fallback = buildSmartSizeOptions({
+    name: '',
+    categoryId: 'stationery-office',
+  });
+  assert.ok(fallback.primaryUnit.length > 0);
+  assert.ok(fallback.options.length > 0);
 });

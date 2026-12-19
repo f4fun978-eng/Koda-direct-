@@ -94,6 +94,7 @@ service cloud.firestore {
           'unitLabel',
           'packOptions',
           'imageUrl',
+          'images',
           'createdAt',
           'updatedAt'
         ]) &&
@@ -116,8 +117,20 @@ service cloud.firestore {
           data.packOptions[0].size() <= 40
         )) &&
         (!('imageUrl' in data) || isSafeImage(data.imageUrl)) &&
+        (!('images' in data) || isValidProductImages(data.images)) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
+    }
+
+    function isValidProductImages(list) {
+      return list is list &&
+        list.size() >= 1 &&
+        list.size() <= 5 &&
+        isSafeImage(list[0]) &&
+        (list.size() < 2 || isSafeImage(list[1])) &&
+        (list.size() < 3 || isSafeImage(list[2])) &&
+        (list.size() < 4 || isSafeImage(list[3])) &&
+        (list.size() < 5 || isSafeImage(list[4]));
     }
 
     // Validation Blueprint: Order
@@ -167,7 +180,7 @@ service cloud.firestore {
         data.customerPhone is string && data.customerPhone.size() >= 7 && data.customerPhone.size() <= 24 && data.customerPhone.matches('^[0-9+\\-\\s()]+$') &&
         data.shippingAddress is string && data.shippingAddress.size() >= 5 && data.shippingAddress.size() <= 240 &&
         data.postalCode is string && data.postalCode.size() >= 3 && data.postalCode.size() <= 16 &&
-        data.paymentMethod is string && data.paymentMethod in ['prepaid', 'cod'] &&
+        data.paymentMethod is string && data.paymentMethod in ['online_doorstep', 'cod'] &&
         data.acceptedFinalSale is bool && data.acceptedFinalSale == true &&
         data.itemSummaries is list && data.itemSummaries.size() >= 1 && data.itemSummaries.size() <= 30 &&
         data.itemSummaries[0] is string && data.itemSummaries[0].size() >= 3 && data.itemSummaries[0].size() <= 160 &&
@@ -303,6 +316,7 @@ service cloud.firestore {
           'unitLabel',
           'packOptions',
           'imageUrl',
+          'images',
           'updatedAt'
         ]);
       allow delete: if isVerifiedUser() && isValidId(productId) && isAdmin();

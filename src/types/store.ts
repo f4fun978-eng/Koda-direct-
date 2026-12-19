@@ -54,6 +54,7 @@ export interface Product {
   featured?: boolean;
   popularity?: number;
   image?: string;
+  images?: string[];
 }
 
 export interface CartItem {
@@ -66,7 +67,7 @@ export interface CartItem {
   quantity: number;
 }
 
-export type PaymentMethod = 'prepaid' | 'cod';
+export type PaymentMethod = 'online_doorstep' | 'cod';
 export type OrderStatus = 'confirmed' | 'packed' | 'shipped' | 'delivered' | 'cancelled';
 
 export interface CheckoutInput {
@@ -77,6 +78,7 @@ export interface CheckoutInput {
   postalCode: string;
   paymentMethod: PaymentMethod;
   acceptedFinalSale: boolean;
+  ageConsentAccepted?: boolean;
 }
 
 export interface OrderRecord {
@@ -131,6 +133,42 @@ export interface StoreSettings {
   logoUrl?: string;
 }
 
-export type StoreView = 'storefront' | 'catalog' | 'product' | 'orders' | 'seller';
+export type StoreView = 'storefront' | 'catalog' | 'product' | 'orders' | 'seller' | 'legal';
 export type SortOption = 'featured' | 'popular' | 'price-asc' | 'price-desc' | 'name-asc';
 export type PopularityFilter = 'all' | 'trending' | 'featured' | 'deals';
+
+export type LegalSectionId =
+  | 'privacy'
+  | 'terms'
+  | 'refunds'
+  | 'cookies'
+  | 'business'
+  | 'licenses'
+  | 'unsubscribe'
+  | 'delete-data';
+
+export interface CookiePreferences {
+  essential: true;
+  analytics: boolean;
+  personalization: boolean;
+  decided: boolean;
+  updatedAtIso?: string;
+}
+
+export interface EmailPreferenceState {
+  email: string;
+  marketingOptOut: boolean;
+  reason?: string;
+  updatedAtIso: string;
+}
+
+export type DataDeletionScope = 'local-only' | 'account-and-local' | 'order-history';
+
+export interface DataDeletionRequestRecord {
+  requestId: string;
+  email: string;
+  scope: DataDeletionScope;
+  reason: string;
+  submittedAtIso: string;
+  status: 'recorded-locally';
+}

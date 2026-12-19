@@ -181,7 +181,7 @@ export function CatalogBrowser({
 
         <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
           <div className="relative w-full sm:w-auto sm:flex-none">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#615850] dark:text-[#9E9489]" />
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#5C534B] dark:text-[#B8AFA4]" aria-hidden="true" />
             <input
               type="search"
               data-testid="catalog-search-input"
@@ -189,7 +189,7 @@ export function CatalogBrowser({
               value={searchQuery}
               onChange={(e) => onSearchChange(e.target.value)}
               placeholder="Search items, category or SKU..."
-              className="h-10 w-full rounded-xl border border-[#CEC5B6] bg-[#FFFEFA] pl-9 pr-8 text-sm text-[#181411] placeholder:text-[#8A8075] focus:border-[#181411] focus:outline-none sm:w-72 dark:border-[#3A352F] dark:bg-[#1B1916] dark:text-[#F4EFE6] dark:placeholder:text-[#7E756B] dark:focus:border-[#E06852]"
+              className="h-10 w-full rounded-xl border border-[#CEC5B6] bg-[#FFFEFA] pl-9 pr-8 text-sm text-[#181411] placeholder:text-[#5C534B] focus:border-[#181411] focus:outline-none sm:w-72 dark:border-[#3A352F] dark:bg-[#1B1916] dark:text-[#F4EFE6] dark:placeholder:text-[#B8AFA4] dark:focus:border-[#E06852]"
             />
             {searchQuery && (
               <button
@@ -348,7 +348,7 @@ export function CatalogBrowser({
 
             {/* Category Facet List */}
             <div>
-              <h2 className="text-xs font-semibold uppercase tracking-wider text-[#615850] dark:text-[#9E9489]">
+              <h2 className="text-xs font-semibold uppercase tracking-wider text-[#5C534B] dark:text-[#B8AFA4]">
                 Categories (10)
               </h2>
               <div
@@ -402,7 +402,7 @@ export function CatalogBrowser({
             {/* Price Range Filter */}
             <div className="border-t border-[#EAE2D6] pt-5 dark:border-[#2C2823]">
               <div className="flex items-center justify-between">
-                <h2 className="text-xs font-semibold uppercase tracking-wider text-[#615850] dark:text-[#9E9489]">
+                <h2 className="text-xs font-semibold uppercase tracking-wider text-[#5C534B] dark:text-[#B8AFA4]">
                   Price Range
                 </h2>
                 <span className="font-mono text-xs font-semibold text-[#181411] tabular-nums dark:text-[#F4EFE6]">
@@ -512,7 +512,7 @@ export function CatalogBrowser({
                 className="border-t border-[#EAE2D6] pt-5 dark:border-[#2C2823]"
                 data-testid="catalog-popularity-filters"
               >
-                <h2 className="text-xs font-semibold uppercase tracking-wider text-[#615850] dark:text-[#9E9489]">
+                <h2 className="text-xs font-semibold uppercase tracking-wider text-[#5C534B] dark:text-[#B8AFA4]">
                   Popularity
                 </h2>
                 <div className="mt-2.5 flex flex-col gap-1" role="radiogroup" aria-label="Filter by popularity">
@@ -633,7 +633,7 @@ export function CatalogBrowser({
               data-testid="active-filter-chips"
               className="mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-[#E5DDD0] bg-[#FAF7F1] px-3 py-2 text-xs dark:border-[#2D2924] dark:bg-[#171512]"
             >
-              <span className="font-semibold text-[#615850] dark:text-[#9E9489]">Active:</span>
+              <span className="font-semibold text-[#5C534B] dark:text-[#B8AFA4]">Active:</span>
               {activeDept && (
                 <button
                   type="button"
@@ -724,8 +724,8 @@ export function CatalogBrowser({
             </span>
             <span>
               {freeShippingThreshold <= 0
-                ? 'Free express shipping on all orders'
-                : `Free express shipping on orders over ${formatInr(freeShippingThreshold)}`}{' '}
+                ? 'Free standard shipping on all orders'
+                : `Free standard shipping on orders over ${formatInr(freeShippingThreshold)}`}{' '}
               · Cash on Delivery supported
             </span>
           </div>
@@ -928,7 +928,7 @@ export function CatalogBrowser({
                               const disc = calculateDiscount(product.originalPrice, product.price);
                               return disc.hasDiscount && product.originalPrice ? (
                                 <>
-                                  <span className="font-mono text-xs text-[#857A70] line-through tabular-nums">
+                                  <span className="font-mono text-xs text-[#5C534B] line-through tabular-nums dark:text-[#B8AFA4]">
                                     {formatInr(product.originalPrice)}
                                   </span>
                                   <span className="font-mono text-[11px] font-bold text-[#2F4F44] dark:text-[#6EC1A4]">
@@ -938,7 +938,7 @@ export function CatalogBrowser({
                               ) : null;
                             })()}
                           </div>
-                          <span className="text-[11px] text-[#857A70] whitespace-nowrap dark:text-[#8E847A]">
+                          <span className="text-[11px] text-[#5C534B] whitespace-nowrap dark:text-[#B8AFA4]">
                             {outOfStock ? 'Sold out' : `${product.stock} in stock`}
                           </span>
                         </div>
@@ -976,7 +976,7 @@ export function CatalogBrowser({
                               className={`inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border px-3 text-xs font-semibold transition-colors whitespace-nowrap ${
                                 isAdded
                                   ? 'border-[#2F4F44] bg-[#2F4F44] text-white'
-                                  : 'border-[#181411] bg-[#FFFEFA] text-[#181411] hover:bg-[#181411] hover:text-white disabled:border-[#D4CCC0] disabled:text-[#9E9489] dark:border-[#F4EFE6] dark:bg-[#191714] dark:text-[#F4EFE6] dark:hover:bg-[#F4EFE6] dark:hover:text-[#181411] dark:disabled:border-[#322E29] dark:disabled:text-[#7F756B]'
+                                  : 'border-[#181411] bg-[#FFFEFA] text-[#181411] hover:bg-[#181411] hover:text-white disabled:border-[#D4CCC0] disabled:text-[#5C534B] dark:border-[#F4EFE6] dark:bg-[#191714] dark:text-[#F4EFE6] dark:hover:bg-[#F4EFE6] dark:hover:text-[#181411] dark:disabled:border-[#322E29] dark:disabled:text-[#B8AFA4]'
                               }`}
                             >
                               {isAdded ? (
@@ -998,7 +998,7 @@ export function CatalogBrowser({
                             disabled={outOfStock}
                             onClick={() => onBuyNow(product)}
                             aria-label={`Buy ${product.name} now`}
-                            className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl bg-[var(--brand-primary)] px-3 text-xs font-semibold text-white transition-colors hover:bg-[var(--brand-primary-hover)] disabled:cursor-not-allowed disabled:bg-[#D4CCC0] whitespace-nowrap dark:disabled:bg-[#322E29] dark:disabled:text-[#7F756B]"
+                            className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl bg-[var(--brand-primary)] px-3 text-xs font-semibold text-white transition-colors hover:bg-[var(--brand-primary-hover)] disabled:cursor-not-allowed disabled:bg-[#D4CCC0] whitespace-nowrap dark:disabled:bg-[#322E29] dark:disabled:text-[#B8AFA4]"
                           >
                             <Zap className="h-3.5 w-3.5 fill-current" />
                             <span>{outOfStock ? 'Sold Out' : 'Buy Now'}</span>

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
@@ -11,18 +11,19 @@ import {
   applyExplodeAmount,
   buildDepartmentShowcaseModel,
   disposeObject3D,
+  disposeSharedTextures,
 } from '../three/productModels';
 
 type CameraPreset = 'studio' | 'front' | 'top';
-type LightingPreset = 'daylight' | 'warm' | 'noir';
+type LightingPreset = 'daylight' | 'warm' | 'noir' | 'holiday';
 
 const CAMERA_PRESETS: Record<
   CameraPreset,
   { pos: [number, number, number]; target: [number, number, number] }
 > = {
-  studio: { pos: [3.12, 2.04, 3.58], target: [0, -0.24, 0] },
-  front: { pos: [0.08, 0.98, 3.92], target: [0, -0.18, 0] },
-  top: { pos: [0.25, 3.65, 1.95], target: [0, -0.1, 0] },
+  studio: { pos: [3.42, 2.38, 4.02], target: [0, 0.08, 0] },
+  front: { pos: [0.08, 1.08, 4.25], target: [0, 0.08, 0] },
+  top: { pos: [0.25, 3.85, 2.05], target: [0, 0.0, 0] },
 };
 
 const LIGHTING_PRESETS: Record<
@@ -43,42 +44,55 @@ const LIGHTING_PRESETS: Record<
 > = {
   daylight: {
     label: 'Daylight',
-    bg: 0xf3eee4,
-    floor: 0xede6da,
-    hemiSky: 0xfff5e8,
-    hemiGround: 0xcabca9,
-    hemiIntensity: 0.96,
-    keyColor: 0xfff4e2,
-    keyIntensity: 2.15,
-    rimColor: 0xffffff,
-    rimIntensity: 1.05,
-    exposure: 1.08,
+    bg: 0xeee8dc,
+    floor: 0xe6dfd2,
+    hemiSky: 0xfff6ea,
+    hemiGround: 0xb7a692,
+    hemiIntensity: 0.56,
+    keyColor: 0xfff2dc,
+    keyIntensity: 1.72,
+    rimColor: 0xf4f8ff,
+    rimIntensity: 0.72,
+    exposure: 0.84,
   },
   warm: {
     label: 'Warm',
-    bg: 0xf4ece2,
-    floor: 0xeee4d8,
-    hemiSky: 0xffe6cc,
-    hemiGround: 0xb89f86,
-    hemiIntensity: 0.9,
-    keyColor: 0xffd7a8,
-    keyIntensity: 2.35,
-    rimColor: 0xfff3e0,
-    rimIntensity: 0.95,
-    exposure: 1.06,
+    bg: 0xefe5d8,
+    floor: 0xe6d9c9,
+    hemiSky: 0xffe4c4,
+    hemiGround: 0xa68c72,
+    hemiIntensity: 0.52,
+    keyColor: 0xffd29a,
+    keyIntensity: 1.88,
+    rimColor: 0xffeed6,
+    rimIntensity: 0.65,
+    exposure: 0.82,
   },
   noir: {
     label: 'Noir',
-    bg: 0x16191e,
-    floor: 0x1a1e24,
-    hemiSky: 0x8ea9cc,
-    hemiGround: 0x242830,
-    hemiIntensity: 0.72,
-    keyColor: 0xfff2df,
-    keyIntensity: 2.55,
-    rimColor: 0x9cc4ff,
-    rimIntensity: 1.55,
-    exposure: 1.15,
+    bg: 0x15181d,
+    floor: 0x191d23,
+    hemiSky: 0x8aa8d0,
+    hemiGround: 0x22262e,
+    hemiIntensity: 0.48,
+    keyColor: 0xfff0da,
+    keyIntensity: 2.2,
+    rimColor: 0x99c2ff,
+    rimIntensity: 1.48,
+    exposure: 0.94,
+  },
+  holiday: {
+    label: 'Holiday',
+    bg: 0x0f1f19,
+    floor: 0x13261f,
+    hemiSky: 0xffe6bd,
+    hemiGround: 0x1a342a,
+    hemiIntensity: 0.52,
+    keyColor: 0xffd18a,
+    keyIntensity: 2.18,
+    rimColor: 0xd8ecff,
+    rimIntensity: 1.48,
+    exposure: 0.94,
   },
 };
 
@@ -87,20 +101,22 @@ interface ProductShowroom3DProps {
   onSelectCategory: (id: CategoryId) => void;
   onShopDepartment: (id: CategoryId) => void;
   compact?: boolean;
+  christmasMode?: boolean;
   theme?: 'light' | 'dark';
 }
 
-export function ProductShowroom3D({
+export const ProductShowroom3D = memo(function ProductShowroom3D({
   activeCategory,
   onSelectCategory,
   onShopDepartment,
   compact = false,
+  christmasMode = false,
   theme = 'light',
 }: ProductShowroom3DProps) {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const [cameraPreset, setCameraPreset] = useState<CameraPreset>('studio');
   const [lightingPreset, setLightingPreset] = useState<LightingPreset>(
-    theme === 'dark' ? 'noir' : 'daylight'
+    christmasMode ? 'holiday' : theme === 'dark' ? 'noir' : 'daylight'
   );
   const [explodeLevel, setExplodeLevel] = useState(0);
   const [autoSpin, setAutoSpin] = useState(true);
@@ -110,14 +126,17 @@ export function ProductShowroom3D({
   const activeCategoryRef = useRef<CategoryId>(activeCategory);
   const autoSpinRef = useRef(autoSpin);
   const explodeTargetRef = useRef(explodeLevel / 100);
+  const christmasModeRef = useRef(christmasMode);
   const switchModelRef = useRef<((id: CategoryId) => void) | null>(null);
   const setCameraTargetRef = useRef<((preset: CameraPreset) => void) | null>(null);
   const setLightingTargetRef = useRef<((preset: LightingPreset) => void) | null>(null);
+  const setSnowVisibleRef = useRef<((visible: boolean) => void) | null>(null);
   const requestRenderRef = useRef<(() => void) | null>(null);
 
   activeCategoryRef.current = activeCategory;
   autoSpinRef.current = autoSpin;
   explodeTargetRef.current = explodeLevel / 100;
+  christmasModeRef.current = christmasMode;
 
   // Keyboard shortcut 'H' for Cinema / Zen Mode (zero occlusion)
   useEffect(() => {
@@ -149,8 +168,16 @@ export function ProductShowroom3D({
   }, [cameraPreset]);
 
   useEffect(() => {
-    setLightingPreset(theme === 'dark' ? 'noir' : 'daylight');
-  }, [theme]);
+    setLightingPreset((cur) => {
+      if (christmasMode) return 'holiday';
+      if (cur === 'holiday') return theme === 'dark' ? 'noir' : 'daylight';
+      return theme === 'dark' ? 'noir' : 'daylight';
+    });
+  }, [theme, christmasMode]);
+
+  useEffect(() => {
+    setSnowVisibleRef.current?.(christmasMode);
+  }, [christmasMode]);
 
   useEffect(() => {
     setLightingTargetRef.current?.(lightingPreset);
@@ -196,7 +223,7 @@ export function ProductShowroom3D({
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = LIGHTING_PRESETS.daylight.exposure;
     renderer.shadowMap.enabled = !isSoftwareGl;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
 
     container.replaceChildren();
     container.appendChild(renderer.domElement);
@@ -212,7 +239,8 @@ export function ProductShowroom3D({
     renderer.domElement.addEventListener('webglcontextrestored', handleContextRestored);
 
     const scene = new THREE.Scene();
-    const initialLight = LIGHTING_PRESETS[theme === 'dark' ? 'noir' : 'daylight'];
+    const initialLight =
+      LIGHTING_PRESETS[christmasModeRef.current ? 'holiday' : theme === 'dark' ? 'noir' : 'daylight'];
     const bgColorObj = new THREE.Color(initialLight.bg);
     scene.background = bgColorObj;
     const fog = new THREE.FogExp2(initialLight.bg, 0.08);
@@ -221,6 +249,7 @@ export function ProductShowroom3D({
     const pmremGenerator = new THREE.PMREMGenerator(renderer);
     const envTarget = pmremGenerator.fromScene(new RoomEnvironment(), 0.04);
     scene.environment = envTarget.texture;
+    scene.environmentIntensity = 0.68;
     pmremGenerator.dispose();
 
     const camera = new THREE.PerspectiveCamera(36, width / height, 0.1, 40);
@@ -247,8 +276,9 @@ export function ProductShowroom3D({
     const keyLight = new THREE.DirectionalLight(initialLight.keyColor, initialLight.keyIntensity);
     keyLight.position.set(3.8, 5.4, 3.6);
     if (!isSoftwareGl) {
+      const shadowSize = window.innerWidth < 768 ? 512 : 768;
       keyLight.castShadow = true;
-      keyLight.shadow.mapSize.set(768, 768);
+      keyLight.shadow.mapSize.set(shadowSize, shadowSize);
       keyLight.shadow.camera.near = 0.5;
       keyLight.shadow.camera.far = 16;
       keyLight.shadow.camera.left = -3;
@@ -314,31 +344,52 @@ export function ProductShowroom3D({
     scene.add(turntableGroup);
 
     const plinthMat = new THREE.MeshStandardMaterial({
-      color: 0xffffff,
+      color: 0xe9e2d6,
       map: travertine.map,
       bumpMap: travertine.bumpMap,
-      bumpScale: 0.015,
-      roughness: 0.78,
-      metalness: 0.03,
+      bumpScale: 0.018,
+      roughness: 0.84,
+      metalness: 0.02,
     });
     const plinthBase = new THREE.Mesh(new THREE.CylinderGeometry(1.32, 1.38, 0.22, 48), plinthMat);
     plinthBase.position.y = -0.11;
     plinthBase.receiveShadow = true;
     turntableGroup.add(plinthBase);
 
+    const subPlinthMat = new THREE.MeshStandardMaterial({
+      color: 0x26211c,
+      roughness: 0.72,
+      metalness: 0.08,
+    });
+    const subPlinth = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.44, 1.49, 0.09, 48),
+      subPlinthMat
+    );
+    subPlinth.position.y = -0.185;
+    subPlinth.receiveShadow = true;
+    turntableGroup.add(subPlinth);
+
     const brassTrim = new THREE.Mesh(
-      new THREE.TorusGeometry(1.33, 0.016, 12, 64),
+      new THREE.TorusGeometry(1.33, 0.017, 12, 64),
       new THREE.MeshPhysicalMaterial({
         color: 0xc9a056,
-        metalness: 0.94,
-        roughness: 0.17,
-        anisotropy: 0.75,
-        clearcoat: 0.3,
+        metalness: 0.95,
+        roughness: 0.16,
+        anisotropy: 0.78,
+        clearcoat: 0.35,
       })
     );
     brassTrim.rotation.x = Math.PI / 2;
     brassTrim.position.y = -0.004;
     turntableGroup.add(brassTrim);
+
+    const innerBrassBevel = new THREE.Mesh(
+      new THREE.TorusGeometry(1.18, 0.0055, 8, 64),
+      brassTrim.material
+    );
+    innerBrassBevel.rotation.x = Math.PI / 2;
+    innerBrassBevel.position.y = 0.004;
+    turntableGroup.add(innerBrassBevel);
 
     const innerShadow = new THREE.Mesh(
       new THREE.CircleGeometry(1.05, 32),
@@ -346,7 +397,7 @@ export function ProductShowroom3D({
         map: shadowTex,
         transparent: true,
         depthWrite: false,
-        opacity: 0.36,
+        opacity: 0.38,
         polygonOffset: true,
         polygonOffsetFactor: -1,
         polygonOffsetUnits: -1,
@@ -360,12 +411,92 @@ export function ProductShowroom3D({
     stageHolder.position.y = 0.01;
     turntableGroup.add(stageHolder);
 
+    // Heavier single-draw-call festive snowfall & warm gold bokeh motes for Christmas Mode
+    const snowCount = 220;
+    const snowPositions = new Float32Array(snowCount * 3);
+    const snowBaseX = new Float32Array(snowCount);
+    const snowBaseZ = new Float32Array(snowCount);
+    const snowPhases = new Float32Array(snowCount);
+    const snowSpeeds = new Float32Array(snowCount);
+    const snowColors = new Float32Array(snowCount * 3);
+    for (let i = 0; i < snowCount; i++) {
+      const a = i * 2.39996;
+      const r = 0.45 + ((i * 23) % 100) * 0.025;
+      const bx = Math.cos(a) * r;
+      const bz = Math.sin(a) * r;
+      snowBaseX[i] = bx;
+      snowBaseZ[i] = bz;
+      snowPhases[i] = i * 0.73;
+      snowPositions[i * 3] = bx;
+      snowPositions[i * 3 + 1] = ((i * 31) % 100) * 0.036 - 0.12;
+      snowPositions[i * 3 + 2] = bz;
+      snowSpeeds[i] = 0.32 + (i % 9) * 0.055;
+      const isWarmGold = i % 5 === 0;
+      snowColors[i * 3] = isWarmGold ? 0.98 : 0.96;
+      snowColors[i * 3 + 1] = isWarmGold ? 0.85 : 0.98;
+      snowColors[i * 3 + 2] = isWarmGold ? 0.54 : 1.0;
+    }
+    const snowSpriteCanvas = document.createElement('canvas');
+    snowSpriteCanvas.width = 32;
+    snowSpriteCanvas.height = 32;
+    const ssCtx = snowSpriteCanvas.getContext('2d');
+    if (ssCtx) {
+      const grad = ssCtx.createRadialGradient(16, 16, 1, 16, 16, 15);
+      grad.addColorStop(0, 'rgba(255,255,255,1)');
+      grad.addColorStop(0.42, 'rgba(255,255,255,0.68)');
+      grad.addColorStop(1, 'rgba(255,255,255,0)');
+      ssCtx.fillStyle = grad;
+      ssCtx.fillRect(0, 0, 32, 32);
+    }
+    const snowSpriteTex = new THREE.CanvasTexture(snowSpriteCanvas);
+    snowSpriteTex.colorSpace = THREE.SRGBColorSpace;
+    const snowGeo = new THREE.BufferGeometry();
+    snowGeo.setAttribute('position', new THREE.BufferAttribute(snowPositions, 3));
+    snowGeo.setAttribute('color', new THREE.BufferAttribute(snowColors, 3));
+    const snowMat = new THREE.PointsMaterial({
+      size: 0.115,
+      map: snowSpriteTex,
+      vertexColors: true,
+      transparent: true,
+      opacity: 0.9,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    const snowPoints = new THREE.Points(snowGeo, snowMat);
+    snowPoints.visible = christmasModeRef.current;
+    scene.add(snowPoints);
+
+    setSnowVisibleRef.current = (visible: boolean) => {
+      snowPoints.visible = visible;
+      if (isSoftwareGl) requestRender();
+    };
+
+    const modelCache = new Map<CategoryId, { group: THREE.Group; textures: THREE.Texture[] }>();
+    const sharedTextures = new Map<string, unknown>();
     let currentModel: { group: THREE.Group; textures: THREE.Texture[] } | null = null;
     let currentExplode = 0;
     let frameId = 0;
+    let idleWarmHandle = 0;
+    let idleWarmUsesRic = false;
     let renderBusy = false;
     let renderDirty = false;
     let disposed = false;
+
+    function getOrBuildDepartment(categoryId: CategoryId) {
+      let entry = modelCache.get(categoryId);
+      if (!entry) {
+        entry = buildDepartmentShowcaseModel(
+          categoryId,
+          isSoftwareGl,
+          maxAniso,
+          sharedTextures
+        );
+        entry.group.visible = false;
+        stageHolder.add(entry.group);
+        modelCache.set(categoryId, entry);
+      }
+      return entry;
+    }
 
     const targetCamPos = new THREE.Vector3(...CAMERA_PRESETS.studio.pos);
     const targetLookAt = new THREE.Vector3(...CAMERA_PRESETS.studio.target);
@@ -419,15 +550,15 @@ export function ProductShowroom3D({
 
     function mountDepartment(categoryId: CategoryId) {
       if (currentModel) {
-        stageHolder.remove(currentModel.group);
-        disposeObject3D(currentModel.group, currentModel.textures);
+        currentModel.group.visible = false;
       }
-      const built = buildDepartmentShowcaseModel(categoryId, isSoftwareGl, maxAniso);
-      currentModel = built;
-      applyExplodeAmount(built.group, isSoftwareGl ? explodeTargetRef.current : currentExplode);
-      stageHolder.add(built.group);
-      turntableGroup.rotation.y = 0;
+      const next = getOrBuildDepartment(categoryId);
+      currentModel = next;
+      const explodeVal = isSoftwareGl ? explodeTargetRef.current : currentExplode;
+      applyExplodeAmount(next.group, explodeVal);
+      next.group.visible = true;
       if (isSoftwareGl) {
+        turntableGroup.rotation.y = 0;
         requestRender();
       }
     }
@@ -516,6 +647,24 @@ export function ProductShowroom3D({
         turntableGroup.rotation.y += dt * 0.38;
       }
 
+      if (snowPoints.visible) {
+        const posAttr = snowGeo.getAttribute('position') as THREE.BufferAttribute;
+        const swayTime = nowMs * 0.0012;
+        for (let i = 0; i < snowCount; i++) {
+          let y = posAttr.getY(i) - snowSpeeds[i] * dt;
+          if (y < -0.18) y = 3.35;
+          const phase = snowPhases[i] + swayTime;
+          posAttr.setXYZ(
+            i,
+            snowBaseX[i] + Math.sin(phase) * 0.14,
+            y,
+            snowBaseZ[i] + Math.cos(phase * 0.85) * 0.11
+          );
+        }
+        posAttr.needsUpdate = true;
+        snowPoints.rotation.y += dt * 0.075;
+      }
+
       if (currentModel) {
         const nextExplode = THREE.MathUtils.damp(
           currentExplode,
@@ -594,6 +743,46 @@ export function ProductShowroom3D({
       startLoopIfNeeded();
     }
 
+    // Pre-build remaining departments during browser idle slices on real GPUs so even first clicks are instant
+    if (!isSoftwareGl) {
+      const pendingIds = DEPARTMENTS.map((d) => d.id).filter(
+        (id) => id !== activeCategoryRef.current
+      );
+      let warmIdx = 0;
+      const ric = (
+        window as unknown as {
+          requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+          cancelIdleCallback?: (handle: number) => void;
+        }
+      ).requestIdleCallback;
+
+      const scheduleWarm = () => {
+        if (disposed || warmIdx >= pendingIds.length) return;
+        const runStep = () => {
+          if (disposed || warmIdx >= pendingIds.length) return;
+          if (isScrollingPage || document.hidden) {
+            idleWarmUsesRic = false;
+            idleWarmHandle = window.setTimeout(scheduleWarm, 260);
+            return;
+          }
+          getOrBuildDepartment(pendingIds[warmIdx++]);
+          if (warmIdx < pendingIds.length) {
+            scheduleWarm();
+          }
+        };
+        if (typeof ric === 'function') {
+          idleWarmUsesRic = true;
+          idleWarmHandle = ric(runStep, { timeout: 600 });
+        } else {
+          idleWarmUsesRic = false;
+          idleWarmHandle = window.setTimeout(runStep, 180);
+        }
+      };
+
+      idleWarmUsesRic = false;
+      idleWarmHandle = window.setTimeout(scheduleWarm, 350);
+    }
+
     const resizeObserver = new ResizeObserver((entries) => {
       const entry = entries[0];
       if (!entry || disposed) return;
@@ -612,6 +801,14 @@ export function ProductShowroom3D({
       loopRunning = false;
       cancelAnimationFrame(frameId);
       clearTimeout(frameId);
+      const cancelRic = (
+        window as unknown as { cancelIdleCallback?: (handle: number) => void }
+      ).cancelIdleCallback;
+      if (idleWarmUsesRic && typeof cancelRic === 'function') {
+        cancelRic(idleWarmHandle);
+      } else {
+        window.clearTimeout(idleWarmHandle);
+      }
       window.clearTimeout(scrollResumeTimer);
       window.removeEventListener('scroll', handlePassiveScroll);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
@@ -623,9 +820,17 @@ export function ProductShowroom3D({
       renderer.domElement.removeEventListener('webglcontextlost', handleContextLost);
       renderer.domElement.removeEventListener('webglcontextrestored', handleContextRestored);
 
-      if (currentModel) {
-        disposeObject3D(currentModel.group, currentModel.textures);
-      }
+      modelCache.forEach((entry) => {
+        disposeObject3D(entry.group, entry.textures);
+      });
+      modelCache.clear();
+      disposeSharedTextures(sharedTextures);
+      snowGeo.dispose();
+      snowMat.dispose();
+      snowSpriteTex.dispose();
+      subPlinth.geometry.dispose();
+      subPlinthMat.dispose();
+      innerBrassBevel.geometry.dispose();
       travertine.map.dispose();
       travertine.bumpMap.dispose();
       shadowTex.dispose();
@@ -818,14 +1023,16 @@ export function ProductShowroom3D({
                   role="group"
                   aria-label="Studio lighting preset"
                 >
-                  {(['daylight', 'warm', 'noir'] as LightingPreset[]).map((preset) => (
+                  {(['daylight', 'warm', 'noir', 'holiday'] as LightingPreset[]).map((preset) => (
                     <button
                       key={preset}
                       type="button"
                       onClick={() => setLightingPreset(preset)}
                       className={`rounded-md px-2 py-0.5 text-[11px] font-medium transition-colors whitespace-nowrap ${
                         lightingPreset === preset
-                          ? 'bg-[#181411] text-white dark:bg-[#F4EFE6] dark:text-[#181411]'
+                          ? preset === 'holiday'
+                            ? 'bg-[#1B4332] text-[#F3D27A]'
+                            : 'bg-[#181411] text-white dark:bg-[#F4EFE6] dark:text-[#181411]'
                           : 'text-[#615850] hover:text-[#181411] dark:text-[#A39A90] dark:hover:text-[#F4EFE6]'
                       }`}
                     >
@@ -840,4 +1047,4 @@ export function ProductShowroom3D({
       )}
     </div>
   );
-}
+});

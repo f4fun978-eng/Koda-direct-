@@ -77,7 +77,7 @@ export const DEPARTMENTS: Department[] = [
     index: 5,
     name: 'Baby & Kids',
     shortName: 'Baby & Kids',
-    tagline: 'Pediatric-grade nutrition, gentle skin care, and BPA-free feeding essentials.',
+    tagline: 'Gentle daily nutrition, skin care, and BPA-free feeding essentials.',
     accentHex: '#C27803',
     surfaceTint: '#F5EFE2',
     featured3DLabel: 'BPA-Free Bottle & Stacking Rings Set',
@@ -139,7 +139,7 @@ export const DEPARTMENTS: Department[] = [
     accentHex: '#0F766E',
     surfaceTint: '#E8F2F0',
     featured3DLabel: 'Ceramic Pet Bowl, Chew Rope & Care Kit',
-    featured3DSpec: 'Vet-approved nutrition & durable pet gear',
+    featured3DSpec: 'Daily pet nutrition & durable pet gear',
   },
 ];
 

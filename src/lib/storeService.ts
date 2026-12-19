@@ -136,6 +136,16 @@ export async function fetchCloudProducts(isAdmin: boolean): Promise<Product[]> {
     return snap.docs.map((d) => {
       const data = d.data();
       const customImage = typeof data.imageUrl === 'string' && data.imageUrl.trim() ? data.imageUrl.trim() : undefined;
+      const customImages = Array.isArray(data.images)
+        ? data.images
+            .map((u) => (typeof u === 'string' ? u.trim() : ''))
+            .filter((u) => u.length > 0 && u.length <= 120000)
+            .slice(0, 5)
+        : [];
+      const primaryImage =
+        customImages[0] ||
+        customImage ||
+        DEPARTMENT_IMAGES[data.categoryId as keyof typeof DEPARTMENT_IMAGES];
       const parsedPrice = Number(data.price);
       const parsedOriginal =
         typeof data.originalPrice === 'number' && Number.isFinite(data.originalPrice) && data.originalPrice >= parsedPrice
@@ -169,7 +179,8 @@ export async function fetchCloudProducts(isAdmin: boolean): Promise<Product[]> {
         nonReturnable: true as const,
         featured: typeof data.featured === 'boolean' ? data.featured : undefined,
         popularity: typeof data.popularity === 'number' ? data.popularity : undefined,
-        image: customImage || DEPARTMENT_IMAGES[data.categoryId as keyof typeof DEPARTMENT_IMAGES],
+        image: primaryImage,
+        images: customImages.length > 0 ? customImages : primaryImage ? [primaryImage] : undefined,
       };
     });
   } catch (error) {
@@ -181,7 +192,11 @@ export async function saveCloudProduct(product: Product): Promise<void> {
   const docId = product.id.replace(/[^a-zA-Z0-9_-]/g, '-').slice(0, 128);
   const ref = doc(db, 'products', docId);
   const cleanUnit = (product.unitLabel || 'Standard Pack').trim().slice(0, 60);
-  const cleanImage = product.image?.trim().slice(0, 120000);
+  const cleanImages = (Array.isArray(product.images) ? product.images : [])
+    .map((u) => (typeof u === 'string' ? u.trim() : ''))
+    .filter((u) => u.length > 0 && u.length <= 120000)
+    .slice(0, 5);
+  const cleanImage = cleanImages[0] || product.image?.trim().slice(0, 120000);
   const cleanPrice = Number(product.price);
   const cleanOriginal =
     typeof product.originalPrice === 'number' &&
@@ -214,6 +229,7 @@ export async function saveCloudProduct(product: Product): Promise<void> {
         updatedAt: serverTimestamp(),
       };
       if (cleanImage) payload.imageUrl = cleanImage;
+      if (cleanImages.length > 0) payload.images = cleanImages;
       await updateDoc(ref, payload);
     } else {
       const payload: Record<string, unknown> = {
@@ -232,6 +248,7 @@ export async function saveCloudProduct(product: Product): Promise<void> {
       };
       if (cleanOriginal !== undefined) payload.originalPrice = cleanOriginal;
       if (cleanImage) payload.imageUrl = cleanImage;
+      if (cleanImages.length > 0) payload.images = cleanImages;
       await setDoc(ref, payload);
     }
   } catch (error) {
@@ -271,7 +288,7 @@ export async function fetchCloudOrders(uid: string, isAdmin: boolean): Promise<O
         customerPhone: String(data.customerPhone),
         shippingAddress: String(data.shippingAddress),
         postalCode: String(data.postalCode),
-        paymentMethod: data.paymentMethod === 'cod' ? 'cod' : 'prepaid',
+        paymentMethod: data.paymentMethod === 'cod' ? 'cod' : 'online_doorstep',
         acceptedFinalSale: true as const,
         itemSummaries: Array.isArray(data.itemSummaries) ? data.itemSummaries.map(String) : [],
         itemCount: Number(data.itemCount),

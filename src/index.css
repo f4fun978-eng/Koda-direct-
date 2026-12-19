@@ -104,3 +104,67 @@
   }
 }
 
+/* Pure GPU-composited Christmas snowfall & soft starlight twinkle (zero layout/repaint cost) */
+@keyframes kova-snow-fall {
+  0% {
+    transform: translate3d(0, -8vh, 0) rotate(0deg);
+    opacity: 0;
+  }
+  8% {
+    opacity: var(--snow-opacity, 0.85);
+  }
+  88% {
+    opacity: var(--snow-opacity, 0.85);
+  }
+  100% {
+    transform: translate3d(var(--snow-drift, 42px), 110vh, 0) rotate(var(--snow-spin, 180deg));
+    opacity: 0;
+  }
+}
+
+@keyframes kova-star-twinkle {
+  0%,
+  100% {
+    opacity: 0.45;
+    transform: scale(0.96);
+  }
+  50% {
+    opacity: 0.95;
+    transform: scale(1.06);
+  }
+}
+
+.kova-snowflake {
+  position: absolute;
+  top: 0;
+  border-radius: 9999px;
+  will-change: transform, opacity;
+  animation: kova-snow-fall var(--snow-dur, 10s) linear var(--snow-delay, 0s) infinite;
+}
+
+.kova-snow-crystal {
+  position: absolute;
+  top: 0;
+  display: block;
+  will-change: transform, opacity;
+  animation: kova-snow-fall var(--snow-dur, 11s) linear var(--snow-delay, 0s) infinite;
+}
+
+.kova-star-glint {
+  transform-box: fill-box;
+  transform-origin: center;
+  will-change: transform, opacity;
+  animation: kova-star-twinkle var(--twinkle-dur, 4.5s) ease-in-out var(--twinkle-delay, 0s) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kova-snowflake,
+  .kova-snow-crystal {
+    animation: none;
+    opacity: 0.3;
+  }
+  .kova-star-glint {
+    animation: none;
+    opacity: 0.65;
+  }
+}

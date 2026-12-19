@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import {
   ArrowLeft,
   CheckCircle2,
+  Lock,
   MapPin,
   Minus,
   Pencil,
@@ -42,7 +43,9 @@ interface CartDrawerProps {
   supportContact?: string;
   freeShippingThreshold?: number;
   standardShippingFee?: number;
+  isAuthenticated: boolean;
   onClose: () => void;
+  onRequestSignIn: () => void;
   onUpdateQty: (productId: string, packOption: string, delta: number) => void;
   onUpdateDirectBuyQty?: (delta: number) => void;
   onRemoveItem: (productId: string, packOption: string) => void;
@@ -63,7 +66,9 @@ export function CartDrawer({
   supportContact = '48-hour transit damage replacement',
   freeShippingThreshold = FREE_SHIPPING_THRESHOLD,
   standardShippingFee = STANDARD_SHIPPING_FEE,
+  isAuthenticated,
   onClose,
+  onRequestSignIn,
   onUpdateQty,
   onUpdateDirectBuyQty,
   onRemoveItem,
@@ -88,8 +93,9 @@ export function CartDrawer({
     customerPhone: savedAddress?.customerPhone || '',
     shippingAddress: savedAddress?.shippingAddress || '',
     postalCode: savedAddress?.postalCode || '',
-    paymentMethod: 'prepaid',
+    paymentMethod: 'online_doorstep',
     acceptedFinalSale: false,
+    ageConsentAccepted: false,
   });
 
   useEffect(() => {
@@ -130,6 +136,21 @@ export function CartDrawer({
     }
   }, [open, directBuyItem]);
 
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !invoiceOpen) {
+        if (step === 'confirmed') {
+          setStep('bag');
+          setConfirmedOrder(null);
+        }
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, invoiceOpen, step, onClose]);
+
   if (!open) return null;
 
   const summary = calculateCartSummary(activeItems, {
@@ -144,6 +165,11 @@ export function CartDrawer({
   const handleCheckoutSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setSubmitError(null);
+    if (!isAuthenticated) {
+      setSubmitError('Please sign in with your account before placing an order.');
+      onRequestSignIn();
+      return;
+    }
     const validation = validateCheckoutInput(form);
     setErrors(validation);
     if (Object.keys(validation).length > 0) {
@@ -206,7 +232,7 @@ export function CartDrawer({
             )}
             <h2 className="text-lg font-bold text-[#181411] dark:text-[#F4EFE6]">
               {step === 'bag' && `Your Bag (${summary.itemCount})`}
-              {step === 'checkout' && (isDirectBuy ? 'Express Buy Now' : 'Direct Checkout')}
+              {step === 'checkout' && (isDirectBuy ? 'Buy Now Checkout' : 'Direct Checkout')}
               {step === 'confirmed' && 'Order Confirmed'}
             </h2>
           </div>
@@ -248,14 +274,14 @@ export function CartDrawer({
                   <div className="rounded-xl bg-[#F5F1E9] p-3.5 dark:bg-[#221F1C]">
                     <p className="text-xs font-medium text-[#181411] dark:text-[#F4EFE6]">
                       {summary.remainingForFreeShipping === 0 ? (
-                        'You unlocked Free Express Shipping.'
+                        'You unlocked Free Standard Shipping.'
                       ) : (
                         <>
                           Add{' '}
                           <span className="font-mono font-semibold tabular-nums">
                             {formatInr(summary.remainingForFreeShipping)}
                           </span>{' '}
-                          more for Free Express Shipping.
+                          more for Free Standard Shipping.
                         </>
                       )}
                     </p>
@@ -372,6 +398,33 @@ export function CartDrawer({
 
           {step === 'checkout' && (
             <form id="checkout-form" onSubmit={handleCheckoutSubmit} className="space-y-4" noValidate>
+              {!isAuthenticated && (
+                <div
+                  data-testid="checkout-signin-gate"
+                  className="rounded-2xl border border-[#C2412D]/40 bg-[#FDF2F0] p-4 dark:border-[#E86D57]/40 dark:bg-[#2B1B18]"
+                >
+                  <div className="flex items-start gap-2.5">
+                    <Lock className="mt-0.5 h-4 w-4 shrink-0 text-[#A13221] dark:text-[#F29C8B]" />
+                    <div className="flex-1">
+                      <p className="text-sm font-bold text-[#181411] dark:text-[#F4EFE6]">
+                        Sign in required to order
+                      </p>
+                      <p className="mt-1 text-xs leading-relaxed text-[#4A433D] dark:text-[#D1C9BE]">
+                        Guests cannot place orders. Sign in with your account to complete checkout and track delivery.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={onRequestSignIn}
+                        className="mt-3 inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#181411] px-3.5 text-xs font-semibold text-white hover:bg-[#2F2822] dark:bg-[#F4EFE6] dark:text-[#181411]"
+                      >
+                        <Lock className="h-3.5 w-3.5" />
+                        <span>Sign In to Order</span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
+
               {isDirectBuy && directBuyItem && (() => {
                 const directProd = products.find((p) => p.id === directBuyItem.productId);
                 const maxStock = directProd?.stock ?? 99;
@@ -621,29 +674,31 @@ export function CartDrawer({
                 <legend className="text-xs font-semibold text-[#181411] dark:text-[#F4EFE6]">
                   Payment Method
                 </legend>
-                <div className="mt-2 grid grid-cols-2 gap-2.5">
+                <div className="mt-2 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                   <button
                     type="button"
-                    onClick={() => setForm((f) => ({ ...f, paymentMethod: 'prepaid' }))}
+                    data-testid="payment-online-doorstep"
+                    onClick={() => setForm((f) => ({ ...f, paymentMethod: 'online_doorstep' }))}
                     className={`rounded-xl border px-3 py-2.5 text-left text-xs font-semibold transition-colors ${
-                      form.paymentMethod === 'prepaid'
+                      form.paymentMethod === 'online_doorstep'
                         ? 'border-[#181411] bg-[#181411] text-white dark:border-[#F4EFE6] dark:bg-[#F4EFE6] dark:text-[#181411]'
                         : 'border-[#DDD6CA] bg-white text-[#181411] dark:border-[#342F2A] dark:bg-[#221F1C] dark:text-[#F4EFE6]'
                     }`}
                   >
-                    Online Prepaid
+                    Pay Online at Your Doorstep
                     <span
                       className={`mt-0.5 block font-normal ${
-                        form.paymentMethod === 'prepaid'
+                        form.paymentMethod === 'online_doorstep'
                           ? 'text-white/75 dark:text-[#181411]/75'
                           : 'text-[#615850] dark:text-[#A39A90]'
                       }`}
                     >
-                      Instant dispatch
+                      UPI / QR / Card on delivery
                     </span>
                   </button>
                   <button
                     type="button"
+                    data-testid="payment-cod"
                     onClick={() => setForm((f) => ({ ...f, paymentMethod: 'cod' }))}
                     className={`rounded-xl border px-3 py-2.5 text-left text-xs font-semibold transition-colors ${
                       form.paymentMethod === 'cod'
@@ -659,31 +714,56 @@ export function CartDrawer({
                           : 'text-[#615850] dark:text-[#A39A90]'
                       }`}
                     >
-                      Pay at doorstep
+                      Pay cash at doorstep
                     </span>
                   </button>
                 </div>
               </fieldset>
 
-              <div className="rounded-xl border border-[#EAE2D6] bg-[#F5F1E9] p-3.5 dark:border-[#2B2723] dark:bg-[#221F1C]">
-                <label className="flex items-start gap-2.5 text-xs text-[#181411] dark:text-[#F4EFE6]">
-                  <input
-                    id="checkout-final-sale"
-                    type="checkbox"
-                    checked={form.acceptedFinalSale}
-                    onChange={(e) => setForm((f) => ({ ...f, acceptedFinalSale: e.target.checked }))}
-                    className="mt-0.5 h-4 w-4 rounded border-[#B8AEA0] accent-[#C2412D]"
-                  />
-                  <span>
-                    I understand all sealed everyday goods are{' '}
-                    <strong>Non-Returnable Final Sale</strong> (transit damage replacement guaranteed).
-                  </span>
-                </label>
-                {errors.acceptedFinalSale && (
-                  <p className="mt-1.5 text-xs text-[#C2412D] dark:text-[#E86D57]">
-                    {errors.acceptedFinalSale}
-                  </p>
-                )}
+              <div className="space-y-3 rounded-xl border border-[#EAE2D6] bg-[#F5F1E9] p-3.5 dark:border-[#2B2723] dark:bg-[#221F1C]">
+                <div>
+                  <label className="flex cursor-pointer items-start gap-2.5 text-xs text-[#181411] dark:text-[#F4EFE6]">
+                    <input
+                      id="checkout-final-sale"
+                      type="checkbox"
+                      checked={form.acceptedFinalSale}
+                      onChange={(e) => setForm((f) => ({ ...f, acceptedFinalSale: e.target.checked }))}
+                      className="mt-0.5 h-4 w-4 shrink-0 rounded border-[#8F8579] accent-[#C2412D]"
+                    />
+                    <span>
+                      I understand all sealed everyday goods are{' '}
+                      <strong>Non-Returnable Final Sale</strong> (eligible for transit damage replacement within 48 hours of delivery with unboxing photo proof).
+                    </span>
+                  </label>
+                  {errors.acceptedFinalSale && (
+                    <p role="alert" className="mt-1.5 text-xs font-medium text-[#A13221] dark:text-[#F29C8B]">
+                      {errors.acceptedFinalSale}
+                    </p>
+                  )}
+                </div>
+
+                <div className="border-t border-[#DDD6CA] pt-3 dark:border-[#342F2A]">
+                  <label className="flex cursor-pointer items-start gap-2.5 text-xs text-[#181411] dark:text-[#F4EFE6]">
+                    <input
+                      id="checkout-age-consent"
+                      data-testid="checkout-age-consent-checkbox"
+                      type="checkbox"
+                      checked={Boolean(form.ageConsentAccepted)}
+                      onChange={(e) =>
+                        setForm((f) => ({ ...f, ageConsentAccepted: e.target.checked }))
+                      }
+                      className="mt-0.5 h-4 w-4 shrink-0 rounded border-[#8F8579] accent-[#2F4F44]"
+                    />
+                    <span>
+                      I confirm I am <strong>18 years or older</strong>, or placing this order with parent/guardian consent.
+                    </span>
+                  </label>
+                  {errors.ageConsentAccepted && (
+                    <p role="alert" className="mt-1.5 text-xs font-medium text-[#A13221] dark:text-[#F29C8B]">
+                      {errors.ageConsentAccepted}
+                    </p>
+                  )}
+                </div>
               </div>
 
               {submitError && (
@@ -722,7 +802,9 @@ export function CartDrawer({
                   <div className="flex justify-between text-[#615850] dark:text-[#A39A90]">
                     <span>Payment</span>
                     <span className="font-medium text-[#181411] dark:text-[#F4EFE6]">
-                      {confirmedOrder.paymentMethod === 'cod' ? 'Cash on Delivery' : 'Online Prepaid'}
+                      {confirmedOrder.paymentMethod === 'cod'
+                        ? 'Cash on Delivery'
+                        : 'Pay Online at Your Doorstep'}
                     </span>
                   </div>
                   <div className="flex justify-between text-[#615850] dark:text-[#A39A90]">
@@ -782,36 +864,63 @@ export function CartDrawer({
                 <span>Total</span>
                 <span className="font-mono tabular-nums">{formatInr(summary.total)}</span>
               </div>
+              <p className="pt-0.5 text-[11px] text-[#5C534B] dark:text-[#B8AFA4]">
+                Prices inclusive of applicable taxes · Zero hidden handling or checkout fees.
+              </p>
             </div>
 
             {step === 'bag' ? (
-              <button
-                type="button"
-                onClick={() => {
-                  setForm((f) => ({
-                    ...f,
-                    customerName: f.customerName || savedAddress?.customerName || defaultName,
-                    customerEmail: f.customerEmail || savedAddress?.customerEmail || defaultEmail,
-                    customerPhone: f.customerPhone || savedAddress?.customerPhone || '',
-                    shippingAddress: f.shippingAddress || savedAddress?.shippingAddress || '',
-                    postalCode: f.postalCode || savedAddress?.postalCode || '',
-                  }));
-                  setStep('checkout');
-                }}
-                className="mt-4 h-12 w-full rounded-xl bg-[var(--brand-primary)] px-5 text-sm font-semibold text-white transition-colors hover:bg-[var(--brand-primary-hover)]"
-              >
-                Proceed to Checkout
-              </button>
-            ) : (
+              isAuthenticated ? (
+                <button
+                  type="button"
+                  data-testid="proceed-checkout-btn"
+                  onClick={() => {
+                    setForm((f) => ({
+                      ...f,
+                      customerName: f.customerName || savedAddress?.customerName || defaultName,
+                      customerEmail: f.customerEmail || savedAddress?.customerEmail || defaultEmail,
+                      customerPhone: f.customerPhone || savedAddress?.customerPhone || '',
+                      shippingAddress: f.shippingAddress || savedAddress?.shippingAddress || '',
+                      postalCode: f.postalCode || savedAddress?.postalCode || '',
+                    }));
+                    setStep('checkout');
+                  }}
+                  className="mt-4 h-12 w-full rounded-xl bg-[var(--brand-primary)] px-5 text-sm font-semibold text-white transition-colors hover:bg-[var(--brand-primary-hover)]"
+                >
+                  Proceed to Checkout
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  data-testid="signin-to-checkout-btn"
+                  onClick={onRequestSignIn}
+                  className="mt-4 inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#181411] px-5 text-sm font-semibold text-white transition-colors hover:bg-[#2F2822] dark:bg-[#F4EFE6] dark:text-[#181411]"
+                >
+                  <Lock className="h-4 w-4" />
+                  <span>Sign In to Checkout</span>
+                </button>
+              )
+            ) : isAuthenticated ? (
               <button
                 type="submit"
                 form="checkout-form"
+                data-testid="place-order-btn"
                 disabled={submitting}
                 className="mt-4 h-12 w-full rounded-xl bg-[var(--brand-primary)] px-5 text-sm font-semibold text-white transition-colors hover:bg-[var(--brand-primary-hover)] disabled:bg-[#C7BEB2] dark:disabled:bg-[#3A3530]"
               >
                 {submitting
                   ? 'Confirming Order...'
                   : `Place Final-Sale Order — ${formatInr(summary.total)}`}
+              </button>
+            ) : (
+              <button
+                type="button"
+                data-testid="signin-to-place-order-btn"
+                onClick={onRequestSignIn}
+                className="mt-4 inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#181411] px-5 text-sm font-semibold text-white transition-colors hover:bg-[#2F2822] dark:bg-[#F4EFE6] dark:text-[#181411]"
+              >
+                <Lock className="h-4 w-4" />
+                <span>Sign In to Place Order</span>
               </button>
             )}
           </div>

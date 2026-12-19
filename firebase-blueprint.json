@@ -72,7 +72,11 @@
         "imageUrl": {
           "type": "string",
           "maxLength": 120000,
-          "description": "Optional HTTPS, local asset, or compressed data:image product photo."
+          "description": "Optional primary HTTPS, local asset, or compressed data:image product photo."
+        },
+        "images": {
+          "type": "array",
+          "description": "Optional bounded gallery list (1 to 5) of safe HTTPS, local asset, or compressed data:image product photos."
         },
         "createdAt": {
           "type": "string",
@@ -149,7 +153,7 @@
         },
         "paymentMethod": {
           "type": "string",
-          "enum": ["prepaid", "cod"],
+          "enum": ["online_doorstep", "cod"],
           "description": "Selected payment method."
         },
         "acceptedFinalSale": {

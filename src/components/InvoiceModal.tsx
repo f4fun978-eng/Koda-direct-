@@ -22,6 +22,15 @@ export function InvoiceModal({
     setDownloaded(false);
   }, [order?.id]);
 
+  useEffect(() => {
+    if (!order) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [order, onClose]);
+
   if (!order) return null;
 
   const formattedDate = new Date(order.createdAtIso).toLocaleString('en-IN', {
@@ -121,7 +130,9 @@ export function InvoiceModal({
                 Payment &amp; Fulfillment
               </p>
               <p className="mt-1 font-bold text-[#181411] dark:text-[#F4EFE6]">
-                {order.paymentMethod === 'cod' ? 'Cash on Delivery (COD)' : 'Online Prepaid'}
+                {order.paymentMethod === 'cod'
+                  ? 'Cash on Delivery (COD)'
+                  : 'Pay Online at Your Doorstep'}
               </p>
               <p className="mt-0.5 text-[#46403B] dark:text-[#C4BBB0]">
                 {order.itemCount} unit(s) · Sealed Direct Dispatch
@@ -173,6 +184,10 @@ export function InvoiceModal({
               <span className="font-mono tabular-nums">{formatInr(order.total)}</span>
             </div>
           </div>
+
+          <p className="mt-5 border-t border-[#EAE2D6] pt-3 text-[11px] leading-relaxed text-[#5C534B] dark:border-[#2C2823] dark:text-[#B8AFA4]">
+            Prices are in INR inclusive of applicable taxes with zero hidden checkout fees. To unsubscribe from promotional messages or request data deletion, open the store footer links (Unsubscribe or Delete My Data).
+          </p>
         </div>
 
         {/* Footer Actions */}

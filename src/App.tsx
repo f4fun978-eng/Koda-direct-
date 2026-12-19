@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { startTransition, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import {
   ArrowLeft,
@@ -28,6 +28,8 @@ import type {
   CartItem,
   CategoryId,
   CheckoutInput,
+  CookiePreferences,
+  LegalSectionId,
   OrderRecord,
   OrderStatus,
   PopularityFilter,
@@ -89,9 +91,34 @@ import { SellerStudioView } from './components/SellerStudioView';
 import { AuthModal } from './components/AuthModal';
 import { ProductVisual } from './components/ProductVisual';
 import { StoreBackdrop } from './components/StoreBackdrop';
+import { ChristmasAtelierSection } from './components/ChristmasAtelierSection';
+import { LegalHubView } from './components/LegalHubView';
+import { CookieConsentBanner } from './components/CookieConsentBanner';
+import {
+  COOKIE_CONSENT_KEY,
+  DEFAULT_COOKIE_PREFERENCES,
+  DELETION_REQUEST_KEY,
+  EMAIL_PREFS_KEY,
+  buildLegalHash,
+  parseLegalHash,
+  sanitizeCookiePreferences,
+} from './utils/compliance';
 
 const PAGE_SIZE = 18;
 const THEME_STORAGE_KEY = 'kova_direct_theme_v1';
+const CHRISTMAS_MODE_KEY = 'kova_christmas_mode_v1';
+
+function getInitialChristmasMode(): boolean {
+  if (typeof window === 'undefined') return true;
+  try {
+    const saved = window.localStorage.getItem(CHRISTMAS_MODE_KEY);
+    if (saved === 'false') return false;
+    if (saved === 'true') return true;
+  } catch {
+    // ignore storage restrictions
+  }
+  return true;
+}
 
 function isSellerHash(): boolean {
   if (typeof window === 'undefined') return false;
@@ -124,19 +151,29 @@ function mergeProducts(base: Product[], overrides: Product[]): Product[] {
   return Array.from(map.values());
 }
 
-function getInitialRoute(): { view: StoreView; productId: string | null } {
-  if (typeof window === 'undefined') return { view: 'storefront', productId: null };
-  if (isSellerHash()) return { view: 'seller', productId: null };
-  if (isCatalogHash()) return { view: 'catalog', productId: null };
+function getInitialRoute(): {
+  view: StoreView;
+  productId: string | null;
+  legalSection: LegalSectionId;
+} {
+  if (typeof window === 'undefined') {
+    return { view: 'storefront', productId: null, legalSection: 'privacy' };
+  }
+  if (isSellerHash()) return { view: 'seller', productId: null, legalSection: 'privacy' };
+  if (isCatalogHash()) return { view: 'catalog', productId: null, legalSection: 'privacy' };
+  const legalSec = parseLegalHash(window.location.hash);
+  if (legalSec) return { view: 'legal', productId: null, legalSection: legalSec };
   const pid = parseProductHash(window.location.hash);
-  if (pid) return { view: 'product', productId: pid };
-  return { view: 'storefront', productId: null };
+  if (pid) return { view: 'product', productId: pid, legalSection: 'privacy' };
+  return { view: 'storefront', productId: null, legalSection: 'privacy' };
 }
 
 export default function App() {
   const initialRoute = getInitialRoute();
   const [theme, setTheme] = useState<'light' | 'dark'>(getInitialTheme);
+  const [christmasMode, setChristmasMode] = useState<boolean>(getInitialChristmasMode);
   const [view, setView] = useState<StoreView>(initialRoute.view);
+  const [legalSection, setLegalSection] = useState<LegalSectionId>(initialRoute.legalSection);
   const [previousView, setPreviousView] = useState<'storefront' | 'catalog'>('catalog');
   const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
@@ -187,6 +224,12 @@ export default function App() {
   const [cartOpen, setCartOpen] = useState(false);
   const [authOpen, setAuthOpen] = useState(false);
   const [addedToastId, setAddedToastId] = useState<string | null>(null);
+  const [cookiePreferences, setCookiePreferences] = useState<CookiePreferences>(() =>
+    sanitizeCookiePreferences(
+      loadLocalJson<Partial<CookiePreferences> | null>(COOKIE_CONSENT_KEY, null)
+    )
+  );
+  const [cookieBannerManualOpen, setCookieBannerManualOpen] = useState(false);
 
   const categoriesSectionRef = useRef<HTMLElement | null>(null);
 
@@ -282,6 +325,18 @@ export default function App() {
     setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
   };
 
+  const toggleChristmasMode = useCallback(() => {
+    setChristmasMode((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem(CHRISTMAS_MODE_KEY, String(next));
+      } catch {
+        // ignore storage restrictions
+      }
+      return next;
+    });
+  }, []);
+
   const toggleWishlist = (productId: string) => {
     setWishlistIds((prev) => {
       const exists = prev.includes(productId);
@@ -310,6 +365,13 @@ export default function App() {
         setView('catalog');
         return;
       }
+      const nextLegal = parseLegalHash(window.location.hash);
+      if (nextLegal) {
+        setActiveProductId(null);
+        setLegalSection(nextLegal);
+        setView('legal');
+        return;
+      }
       const pid = parseProductHash(window.location.hash);
       if (pid) {
         setActiveProductId(pid);
@@ -318,7 +380,9 @@ export default function App() {
       }
       setActiveProductId(null);
       setView((cur) =>
-        cur === 'seller' || cur === 'product' || cur === 'catalog' ? 'storefront' : cur
+        cur === 'seller' || cur === 'product' || cur === 'catalog' || cur === 'legal'
+          ? 'storefront'
+          : cur
       );
     };
     window.addEventListener('hashchange', onHashChange);
@@ -331,6 +395,12 @@ export default function App() {
     }
   };
 
+  const handleSelectShowcaseCategory = useCallback((id: CategoryId) => {
+    startTransition(() => {
+      setShowcaseCategory(id);
+    });
+  }, []);
+
   const navigateStoreView = (next: 'storefront' | 'catalog' | 'orders') => {
     setActiveProductId(null);
     setView(next);
@@ -341,7 +411,7 @@ export default function App() {
     } else {
       clearRouteHash();
     }
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    window.scrollTo({ top: 0, behavior: 'auto' });
   };
 
   const openProductPage = (product: Product) => {
@@ -349,13 +419,15 @@ export default function App() {
       setPreviousView(view);
     }
     setActiveProductId(product.id);
-    setShowcaseCategory(product.categoryId);
+    startTransition(() => {
+      setShowcaseCategory(product.categoryId);
+    });
     setView('product');
     const nextHash = buildProductHash(product.id);
     if (window.location.hash !== nextHash) {
       window.location.hash = nextHash;
     }
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    window.scrollTo({ top: 0, behavior: 'auto' });
   };
 
   const returnFromProductPage = () => {
@@ -368,7 +440,7 @@ export default function App() {
     } else {
       clearRouteHash();
     }
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    window.scrollTo({ top: 0, behavior: 'auto' });
   };
 
   const openSellerPortal = (categoryId?: CategoryId) => {
@@ -377,14 +449,54 @@ export default function App() {
     if (window.location.hash !== '#/seller') {
       window.location.hash = '#/seller';
     }
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    window.scrollTo({ top: 0, behavior: 'auto' });
   };
 
   const returnToStorefront = () => {
     setActiveProductId(null);
     setView('storefront');
     clearRouteHash();
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  };
+
+  const navigateLegalSection = (section: LegalSectionId) => {
+    setActiveProductId(null);
+    setLegalSection(section);
+    setView('legal');
+    const nextHash = buildLegalHash(section);
+    if (window.location.hash !== nextHash) {
+      window.location.hash = nextHash;
+    }
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  };
+
+  const handleSaveCookiePreferences = (next: CookiePreferences) => {
+    const clean = sanitizeCookiePreferences(next);
+    setCookiePreferences(clean);
+    saveLocalJson(COOKIE_CONSENT_KEY, clean);
+    setCookieBannerManualOpen(false);
+  };
+
+  const handleClearAllLocalData = () => {
+    setCart([]);
+    setOrders([]);
+    setSavedAddress(null);
+    setWishlistIds([]);
+    setSavedPincode('');
+    setCookiePreferences({ ...DEFAULT_COOKIE_PREFERENCES });
+    setCookieBannerManualOpen(false);
+    try {
+      window.localStorage.removeItem(STORAGE_KEYS.CART);
+      window.localStorage.removeItem(STORAGE_KEYS.ORDERS);
+      window.localStorage.removeItem(STORAGE_KEYS.ADDRESS);
+      window.localStorage.removeItem(STORAGE_KEYS.WISHLIST);
+      window.localStorage.removeItem(STORAGE_KEYS.PINCODE);
+      window.localStorage.removeItem(COOKIE_CONSENT_KEY);
+      window.localStorage.removeItem(EMAIL_PREFS_KEY);
+      window.localStorage.removeItem(DELETION_REQUEST_KEY);
+    } catch {
+      // ignore storage errors
+    }
   };
 
   const clearLocalPiiSession = () => {
@@ -586,6 +698,10 @@ export default function App() {
   const handleBuyNow = (product: Product, packOption?: string, quantity = 1) => {
     const item = createBuyNowItem(product, packOption, quantity);
     if (!item) return;
+    if (!user) {
+      setAuthOpen(true);
+      return;
+    }
     setDirectBuyItem(item);
     setCartOpen(true);
   };
@@ -606,6 +722,11 @@ export default function App() {
   };
 
   const handlePlaceOrder = async (input: CheckoutInput): Promise<OrderRecord> => {
+    if (!user) {
+      setAuthOpen(true);
+      throw new Error('Please sign in with your account before placing an order.');
+    }
+
     const isDirect = Boolean(directBuyItem);
     const orderItems = directBuyItem ? [directBuyItem] : cart;
     const summary = calculateCartSummary(orderItems, shippingConfig);
@@ -616,14 +737,12 @@ export default function App() {
     // Remember customer delivery address for all future orders
     setSavedAddress(nextAddress);
     saveLocalJson(STORAGE_KEYS.ADDRESS, nextAddress);
-    if (user) {
-      void saveUserSavedAddress(user, nextAddress).catch(() => {});
-    }
+    void saveUserSavedAddress(user, nextAddress).catch(() => {});
 
     const record: OrderRecord = {
       id: orderId,
       orderNumber,
-      userId: user?.uid || 'guest-local',
+      userId: user.uid,
       customerName: nextAddress.customerName,
       customerEmail: nextAddress.customerEmail,
       customerPhone: nextAddress.customerPhone,
@@ -638,15 +757,13 @@ export default function App() {
       total: summary.total,
       status: 'confirmed',
       createdAtIso: new Date().toISOString(),
-      source: user ? 'cloud' : 'local',
+      source: 'cloud',
     };
 
-    if (user) {
-      try {
-        await createCloudOrder(record);
-      } catch {
-        record.source = 'local';
-      }
+    try {
+      await createCloudOrder(record);
+    } catch {
+      record.source = 'local';
     }
 
     // Deduct stock locally for immediate storefront feedback
@@ -741,17 +858,19 @@ export default function App() {
     }
   };
 
-  const handleOpenCategory = (categoryId: CategoryId) => {
+  const handleOpenCategory = useCallback((categoryId: CategoryId) => {
     setSelectedCategory(categoryId);
-    setShowcaseCategory(categoryId);
+    startTransition(() => {
+      setShowcaseCategory(categoryId);
+    });
     setVisibleLimit(PAGE_SIZE);
     setActiveProductId(null);
     setView('catalog');
     if (window.location.hash !== '#/catalog') {
       window.location.hash = '#/catalog';
     }
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  }, []);
 
   const handleSellerQuickAdd = (categoryId: CategoryId) => {
     if (!isAdmin) return;
@@ -817,7 +936,7 @@ export default function App() {
                 <p className="font-display text-base font-bold tracking-tight text-[#181411] dark:text-[#F4EFE6]">
                   {storeSettings.storeName} Seller Console
                 </p>
-                <p className="text-[11px] font-medium text-[#615850] dark:text-[#9E9489]">
+                <p className="text-[11px] font-medium text-[#5C534B] dark:text-[#B8AFA4]">
                   Private Merchant Workspace
                 </p>
               </div>
@@ -946,10 +1065,17 @@ export default function App() {
 
   return (
     <div className="kova-canvas-bg flex min-h-screen flex-col pb-20 text-[#181411] md:pb-0 dark:text-[#F4EFE6]">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[60] focus:rounded-xl focus:bg-[#181411] focus:px-4 focus:py-2.5 focus:text-xs focus:font-semibold focus:text-white focus:shadow-lg dark:focus:bg-[#F4EFE6] dark:focus:text-[#181411]"
+      >
+        Skip to main content
+      </a>
       <StoreBackdrop
         accentHex={backdropPrimaryAccent}
         secondaryHex={storeSettings.secondaryColor}
         backdropStyle={storeSettings.backdropStyle}
+        christmasMode={christmasMode}
         theme={theme}
       />
 
@@ -1111,7 +1237,7 @@ export default function App() {
         </div>
       </header>
 
-      <main id="top" className="flex-1">
+      <main id="main-content" tabIndex={-1} className="flex-1 focus:outline-none">
         {view === 'storefront' && (
           <>
             {/* Section 1: Bespoke Editorial Hero + Optional Interactive 3D Department Stage */}
@@ -1212,7 +1338,7 @@ export default function App() {
                             <button
                               key={dept.id}
                               type="button"
-                              onClick={() => setShowcaseCategory(dept.id)}
+                              onClick={() => handleSelectShowcaseCategory(dept.id)}
                               className={`flex h-10 items-center justify-between rounded-xl border px-3 text-left text-xs font-medium transition-colors ${
                                 active
                                   ? 'border-[#181411] bg-[#181411] text-white dark:border-[#F4EFE6] dark:bg-[#F4EFE6] dark:text-[#181411]'
@@ -1224,7 +1350,7 @@ export default function App() {
                                 className={`ml-1.5 font-mono text-[10px] tabular-nums ${
                                   active
                                     ? 'text-white/75 dark:text-[#181411]/70'
-                                    : 'text-[#857A70] dark:text-[#847A70]'
+                                    : 'text-[#5C534B] dark:text-[#B8AFA4]'
                                 }`}
                               >
                                 {String(dept.index).padStart(2, '0')}
@@ -1242,14 +1368,25 @@ export default function App() {
                   <div className="lg:col-span-7">
                     <ProductShowroom3D
                       activeCategory={showcaseCategory}
-                      onSelectCategory={setShowcaseCategory}
+                      onSelectCategory={handleSelectShowcaseCategory}
                       onShopDepartment={handleOpenCategory}
+                      christmasMode={christmasMode}
                       theme={theme}
                     />
                   </div>
                 )}
               </div>
             </section>
+
+            {/* Unique Christmas Atelier: Live Countdown, Interactive Gift Unwrap & Snow Toggle */}
+            <ChristmasAtelierSection
+              storeName={storeSettings.storeName}
+              christmasMode={christmasMode}
+              onToggleChristmasMode={toggleChristmasMode}
+              onExploreGifts={() => {
+                categoriesSectionRef.current?.scrollIntoView({ behavior: 'smooth' });
+              }}
+            />
 
             {/* Section 2: 10 Curated Categories Editorial Gallery */}
             <section
@@ -1341,8 +1478,8 @@ export default function App() {
                               <button
                                 type="button"
                                 onClick={() => {
-                                  setShowcaseCategory(dept.id);
-                                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                                  handleSelectShowcaseCategory(dept.id);
+                                  window.scrollTo({ top: 0, behavior: 'auto' });
                                 }}
                                 className="rounded-lg bg-[#EFE9DD] px-2.5 py-1 text-[11px] font-semibold text-[#46403B] transition-colors hover:bg-[#181411] hover:text-white dark:bg-[#26221E] dark:text-[#C4BBB0] dark:hover:bg-[#F4EFE6] dark:hover:text-[#181411]"
                               >
@@ -1443,8 +1580,8 @@ export default function App() {
                   <h3 className="mt-3 text-lg font-bold text-[#181411] dark:text-[#F4EFE6]">
                     Factory-Sealed Direct
                   </h3>
-                  <p className="mt-1.5 text-xs leading-relaxed text-[#615850] dark:text-[#ABA196]">
-                    Pure online non-returnable essentials shipped fresh from sealed inventory with 48-hour transit damage replacement.
+                  <p className="mt-1.5 text-xs leading-relaxed text-[#5C534B] dark:text-[#B8AFA4]">
+                    Sealed essentials shipped with upfront INR pricing, zero hidden fees, and 48-hour transit damage replacement eligibility (with unboxing photo proof).
                   </p>
                 </div>
                 <div className="rounded-2xl border border-[#DDD6CA] bg-[#FFFEFA]/95 p-6 dark:border-[#2F2B26] dark:bg-[#191714]/95">
@@ -1592,80 +1729,173 @@ export default function App() {
             onBackToCatalog={() => navigateStoreView('catalog')}
           />
         )}
+
+        {view === 'legal' && (
+          <LegalHubView
+            activeSection={legalSection}
+            storeSettings={storeSettings}
+            cookiePreferences={cookiePreferences}
+            userEmail={user?.email || savedAddress?.customerEmail || ''}
+            onSelectSection={navigateLegalSection}
+            onSaveCookiePreferences={handleSaveCookiePreferences}
+            onClearLocalData={handleClearAllLocalData}
+            onBack={returnToStorefront}
+          />
+        )}
       </main>
 
-      {/* Clean Editorial Footer */}
+      {/* Clean Editorial Footer with Legal & Privacy Links */}
       <footer className="border-t border-[#DDD6CA] bg-[#FFFEFA]/95 dark:border-[#2C2823] dark:bg-[#141210]/95">
-        <div className="mx-auto flex max-w-[1280px] flex-col items-start justify-between gap-4 px-4 py-8 text-xs text-[#615850] sm:flex-row sm:items-center sm:px-6 dark:text-[#ABA196]">
-          <div className="flex flex-wrap items-center gap-2">
-            {storeSettings.logoUrl && (
-              <img
-                src={storeSettings.logoUrl}
-                alt={`${storeSettings.storeName} logo`}
-                className="h-6 w-6 rounded-md border border-[#DDD6CA] object-cover dark:border-[#342F2A]"
-              />
-            )}
-            <span className="font-display text-sm font-bold text-[#181411] dark:text-[#F4EFE6]">
-              {storeSettings.storeName}
-            </span>
-            <span aria-hidden="true">·</span>
-            <span>{storeSettings.footerTagline}</span>
-            {storeSettings.supportContact && (
-              <>
-                <span aria-hidden="true">·</span>
-                <span className="font-mono text-[11px]">{storeSettings.supportContact}</span>
-              </>
-            )}
+        <div className="mx-auto max-w-[1280px] space-y-5 px-4 py-8 text-xs text-[#5C534B] sm:px-6 dark:text-[#B8AFA4]">
+          <div className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
+            <div className="flex flex-wrap items-center gap-2">
+              {storeSettings.logoUrl && (
+                <img
+                  src={storeSettings.logoUrl}
+                  alt={`${storeSettings.storeName} logo`}
+                  className="h-6 w-6 rounded-md border border-[#DDD6CA] object-cover dark:border-[#342F2A]"
+                />
+              )}
+              <span className="font-display text-sm font-bold text-[#181411] dark:text-[#F4EFE6]">
+                {storeSettings.storeName}
+              </span>
+              <span aria-hidden="true">·</span>
+              <span>{storeSettings.footerTagline}</span>
+              {storeSettings.supportContact && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span className="font-mono text-[11px]">{storeSettings.supportContact}</span>
+                </>
+              )}
+            </div>
+            <div className="flex flex-wrap items-center gap-5">
+              <button
+                type="button"
+                onClick={() => navigateStoreView('storefront')}
+                className="hover:text-[#181411] dark:hover:text-[#F4EFE6]"
+              >
+                3D Showroom
+              </button>
+              <button
+                type="button"
+                onClick={() => navigateStoreView('catalog')}
+                className="hover:text-[#181411] dark:hover:text-[#F4EFE6]"
+              >
+                Categories
+              </button>
+              <button
+                type="button"
+                onClick={() => navigateStoreView('orders')}
+                className="hover:text-[#181411] dark:hover:text-[#F4EFE6]"
+              >
+                Orders
+              </button>
+              {isAdmin && (
+                <button
+                  type="button"
+                  onClick={() => openSellerPortal(undefined)}
+                  className="font-semibold text-[#2F4F44] hover:text-[#181411] dark:text-[#9FD3BF] dark:hover:text-[#F4EFE6]"
+                >
+                  Seller Console
+                </button>
+              )}
+              {user ? (
+                <button
+                  type="button"
+                  onClick={() => void handleSignOut()}
+                  className="font-semibold text-[#181411] hover:underline dark:text-[#F4EFE6]"
+                >
+                  Sign out ({user.email})
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setAuthOpen(true)}
+                  className="font-semibold text-[#181411] hover:underline dark:text-[#F4EFE6]"
+                >
+                  Sign in with Gmail
+                </button>
+              )}
+            </div>
           </div>
-          <div className="flex flex-wrap items-center gap-5">
+
+          <nav
+            aria-label="Legal and user rights"
+            className="flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-[#EAE2D6] pt-4 text-[11px] font-medium dark:border-[#2C2823]"
+          >
             <button
               type="button"
-              onClick={() => navigateStoreView('storefront')}
-              className="hover:text-[#181411] dark:hover:text-[#F4EFE6]"
+              data-testid="footer-privacy-link"
+              onClick={() => navigateLegalSection('privacy')}
+              className="hover:text-[#181411] hover:underline dark:hover:text-[#F4EFE6]"
             >
-              3D Showroom
+              Privacy Policy
             </button>
             <button
               type="button"
-              onClick={() => navigateStoreView('catalog')}
-              className="hover:text-[#181411] dark:hover:text-[#F4EFE6]"
+              data-testid="footer-terms-link"
+              onClick={() => navigateLegalSection('terms')}
+              className="hover:text-[#181411] hover:underline dark:hover:text-[#F4EFE6]"
             >
-              Categories
+              Terms &amp; Conditions
             </button>
             <button
               type="button"
-              onClick={() => navigateStoreView('orders')}
-              className="hover:text-[#181411] dark:hover:text-[#F4EFE6]"
+              data-testid="footer-refunds-link"
+              onClick={() => navigateLegalSection('refunds')}
+              className="hover:text-[#181411] hover:underline dark:hover:text-[#F4EFE6]"
             >
-              Orders
+              Refund Policy
             </button>
-            {isAdmin && (
-              <button
-                type="button"
-                onClick={() => openSellerPortal(undefined)}
-                className="font-semibold text-[#2F4F44] hover:text-[#181411] dark:text-[#9FD3BF] dark:hover:text-[#F4EFE6]"
-              >
-                Seller Console
-              </button>
-            )}
-            {user ? (
-              <button
-                type="button"
-                onClick={() => void handleSignOut()}
-                className="font-semibold text-[#181411] hover:underline dark:text-[#F4EFE6]"
-              >
-                Sign out ({user.email})
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => setAuthOpen(true)}
-                className="font-semibold text-[#181411] hover:underline dark:text-[#F4EFE6]"
-              >
-                Sign in with Gmail
-              </button>
-            )}
-          </div>
+            <button
+              type="button"
+              data-testid="footer-cookies-link"
+              onClick={() => navigateLegalSection('cookies')}
+              className="hover:text-[#181411] hover:underline dark:hover:text-[#F4EFE6]"
+            >
+              Cookie Policy
+            </button>
+            <button
+              type="button"
+              data-testid="footer-cookie-settings-btn"
+              onClick={() => setCookieBannerManualOpen(true)}
+              className="hover:text-[#181411] hover:underline dark:hover:text-[#F4EFE6]"
+            >
+              Cookie Settings
+            </button>
+            <button
+              type="button"
+              data-testid="footer-business-link"
+              onClick={() => navigateLegalSection('business')}
+              className="hover:text-[#181411] hover:underline dark:hover:text-[#F4EFE6]"
+            >
+              Business Details
+            </button>
+            <button
+              type="button"
+              data-testid="footer-licenses-link"
+              onClick={() => navigateLegalSection('licenses')}
+              className="hover:text-[#181411] hover:underline dark:hover:text-[#F4EFE6]"
+            >
+              Licenses
+            </button>
+            <button
+              type="button"
+              data-testid="footer-unsubscribe-link"
+              onClick={() => navigateLegalSection('unsubscribe')}
+              className="hover:text-[#181411] hover:underline dark:hover:text-[#F4EFE6]"
+            >
+              Unsubscribe
+            </button>
+            <button
+              type="button"
+              data-testid="footer-delete-data-link"
+              onClick={() => navigateLegalSection('delete-data')}
+              className="hover:text-[#181411] hover:underline dark:hover:text-[#F4EFE6]"
+            >
+              Delete My Data
+            </button>
+          </nav>
         </div>
       </footer>
 
@@ -1764,13 +1994,25 @@ export default function App() {
         supportContact={storeSettings.supportContact}
         freeShippingThreshold={storeSettings.freeShippingThreshold}
         standardShippingFee={storeSettings.standardShippingFee}
+        isAuthenticated={Boolean(user)}
         onClose={handleCloseCartDrawer}
+        onRequestSignIn={() => setAuthOpen(true)}
         onUpdateQty={handleUpdateQty}
         onUpdateDirectBuyQty={handleUpdateDirectBuyQty}
         onRemoveItem={handleRemoveItem}
         onClearCart={handleClearCart}
         onPlaceOrder={handlePlaceOrder}
         onViewOrders={() => navigateStoreView('orders')}
+      />
+
+      {/* Equal-Weight Cookie & Local Storage Consent Banner */}
+      <CookieConsentBanner
+        open={!cookiePreferences.decided || cookieBannerManualOpen}
+        preferences={cookiePreferences}
+        storeName={storeSettings.storeName}
+        onSave={handleSaveCookiePreferences}
+        onOpenPolicy={navigateLegalSection}
+        onDismissWithoutChange={() => setCookieBannerManualOpen(false)}
       />
     </div>
   );

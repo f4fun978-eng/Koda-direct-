@@ -15,7 +15,9 @@ import {
   Search,
   Shield,
   ShoppingBag,
+  SlidersHorizontal,
   Sparkles,
+  Star,
   Sun,
   Trash2,
   Upload,
@@ -39,6 +41,7 @@ import {
   getDepartmentById,
 } from '../data/catalog';
 import {
+  MAX_PRODUCT_IMAGES,
   calculateDiscount,
   computeSellerMetrics,
   extractFriendlyErrorMessage,
@@ -48,12 +51,14 @@ import {
 } from '../utils/storeLogic';
 import {
   buildAutoSku,
+  buildSmartSizeOptions,
   extractMatchingSizeFromText,
   recognizeProductFromInput,
   type AiProductRecognitionResult,
   type SkuFormatMode,
 } from '../utils/productRecognition';
 import { compressProductImageFile } from '../utils/imageUpload';
+import { ImageEditorModal } from './ImageEditorModal';
 import { StoreCustomizerSection } from './StoreCustomizerSection';
 import { SellerToolkitPanel } from './SellerToolkitPanel';
 
@@ -129,20 +134,27 @@ export function SellerStudioView({
     () => getCategorySizeChart(defaultCat).defaultSelected[0] || 'Standard Pack'
   );
   const [isUnitManual, setIsUnitManual] = useState(false);
+  const [isSizesManual, setIsSizesManual] = useState(false);
+  const [autoSizeNotice, setAutoSizeNotice] = useState<string | null>(null);
   const [newDesc, setNewDesc] = useState('');
   const [newOriginalPrice, setNewOriginalPrice] = useState('599');
   const [newPrice, setNewPrice] = useState('449');
   const [newStock, setNewStock] = useState('50');
 
-  // Product recognition & photo upload state
+  // Product recognition & multi-photo gallery state (1 to 5 images)
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const [uploadedPhotoUrl, setUploadedPhotoUrl] = useState<string | null>(null);
-  const [uploadedFileName, setUploadedFileName] = useState<string | null>(null);
-  const [uploadedPhotoMeta, setUploadedPhotoMeta] = useState<string | null>(null);
+  const replaceInputRef = useRef<HTMLInputElement | null>(null);
+  const replaceTargetIdxRef = useRef<number | null>(null);
+  const [galleryItems, setGalleryItems] = useState<
+    Array<{ id: string; url: string; meta: string; fileName?: string }>
+  >([]);
+  const [editingGalleryIdx, setEditingGalleryIdx] = useState<number | null>(null);
   const [imageUrlInput, setImageUrlInput] = useState('');
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [dragActive, setDragActive] = useState(false);
   const [photoError, setPhotoError] = useState<string | null>(null);
+  const uploadedPhotoUrl = galleryItems[0]?.url ?? null;
+  const uploadedFileName = galleryItems[0]?.fileName ?? null;
   const [autoRecognizeEnabled, setAutoRecognizeEnabled] = useState(true);
   const [recognizingAi, setRecognizingAi] = useState(false);
   const [recognitionBanner, setRecognitionBanner] = useState<{
@@ -158,14 +170,20 @@ export function SellerStudioView({
   // Sync incoming quick-add category ONLY when initialCategory changes (not on product mutations)
   useEffect(() => {
     if (initialCategory) {
-      const nextChart = getCategorySizeChart(initialCategory);
+      const smart = buildSmartSizeOptions({
+        name: newName,
+        description: newDesc,
+        categoryId: initialCategory,
+      });
       setNewCat(initialCategory);
       setIsCategoryManual(true);
       setIsSkuManual(false);
-      setSelectedSizes([...nextChart.defaultSelected]);
+      setIsSizesManual(false);
+      setSelectedSizes(smart.options);
       setCustomSizeInput('');
       setIsUnitManual(false);
-      setNewUnit(nextChart.defaultSelected[0] || 'Standard Pack');
+      setNewUnit(smart.primaryUnit);
+      setAutoSizeNotice(`Auto-set: ${smart.primaryUnit} · ${smart.options.join(', ')}`);
       setTab('create');
     }
   }, [initialCategory]);
@@ -195,23 +213,55 @@ export function SellerStudioView({
     return p.name.toLowerCase().includes(q) || p.sku.toLowerCase().includes(q);
   });
 
+  const applySmartSizesForText = (
+    nameVal: string,
+    descVal: string,
+    catVal: CategoryId,
+    options?: { force?: boolean; preferredUnit?: string }
+  ) => {
+    if (!options?.force && (!autoRecognizeEnabled || isSizesManual)) return;
+    const smart = buildSmartSizeOptions({
+      name: options?.preferredUnit ? `${options.preferredUnit} ${nameVal}` : nameVal,
+      description: descVal,
+      categoryId: catVal,
+    });
+    const finalPrimary = options?.preferredUnit?.trim() || smart.primaryUnit;
+    const finalOptions = [
+      finalPrimary,
+      ...smart.options.filter((s) => s.toLowerCase().replace(/\s+/g, '') !== finalPrimary.toLowerCase().replace(/\s+/g, '')),
+    ].slice(0, 6);
+    setSelectedSizes(finalOptions);
+    if (options?.force || !isUnitManual) {
+      setNewUnit(finalPrimary);
+    }
+    setAutoSizeNotice(`${smart.reason} · ${finalOptions.join(', ')}`);
+  };
+
   const applyCategoryDefaults = (
     cat: CategoryId,
-    options?: { hintText?: string; keepName?: boolean; preferredUnit?: string }
+    options?: { hintText?: string; descText?: string; keepName?: boolean; preferredUnit?: string; forceSizes?: boolean }
   ) => {
-    const nextChart = getCategorySizeChart(cat);
-    const matchedSize =
-      options?.preferredUnit ||
-      (options?.hintText ? extractMatchingSizeFromText(options.hintText, cat) : undefined);
-    const nextSizes = matchedSize
-      ? [matchedSize, ...nextChart.defaultSelected.filter((s) => s !== matchedSize)].slice(0, 6)
-      : [...nextChart.defaultSelected];
+    const smart = buildSmartSizeOptions({
+      name: options?.preferredUnit
+        ? `${options.preferredUnit} ${options?.hintText || newName}`
+        : options?.hintText ?? newName,
+      description: options?.descText ?? newDesc,
+      categoryId: cat,
+    });
+    const primaryUnit = options?.preferredUnit?.trim() || smart.primaryUnit;
+    const nextSizes = [
+      primaryUnit,
+      ...smart.options.filter((s) => s.toLowerCase().replace(/\s+/g, '') !== primaryUnit.toLowerCase().replace(/\s+/g, '')),
+    ].slice(0, 6);
 
     setNewCat(cat);
-    setSelectedSizes(nextSizes);
+    if (options?.forceSizes || !isSizesManual) {
+      setSelectedSizes(nextSizes);
+      setAutoSizeNotice(`${smart.reason} · ${nextSizes.join(', ')}`);
+    }
     setCustomSizeInput('');
-    if (!isUnitManual) {
-      setNewUnit(matchedSize || nextChart.defaultSelected[0] || 'Standard Pack');
+    if (options?.forceSizes || !isUnitManual) {
+      setNewUnit(primaryUnit);
     }
     if (!isSkuManual) {
       setNewSku(
@@ -229,7 +279,8 @@ export function SellerStudioView({
     setIsCategoryManual(true);
     setIsSkuManual(false);
     setIsUnitManual(false);
-    applyCategoryDefaults(cat);
+    setIsSizesManual(false);
+    applyCategoryDefaults(cat, { hintText: newName, descText: newDesc, forceSizes: true });
     setNewSku(
       buildAutoSku({
         categoryId: cat,
@@ -250,9 +301,16 @@ export function SellerStudioView({
     if (!match) return;
 
     const hintText = [input.name, input.fileName, input.imageUrl].filter(Boolean).join(' ');
+    const smart = buildSmartSizeOptions({
+      name: hintText,
+      description: newDesc,
+      categoryId: match.categoryId,
+    });
     applyCategoryDefaults(match.categoryId, {
       hintText,
-      preferredUnit: match.suggestedUnitLabel,
+      descText: newDesc,
+      preferredUnit: smart.isExplicit ? smart.primaryUnit : match.suggestedUnitLabel || smart.primaryUnit,
+      forceSizes: !isSizesManual,
     });
     if (!input.name?.trim() && match.suggestedName) {
       setNewName(match.suggestedName);
@@ -272,11 +330,22 @@ export function SellerStudioView({
 
   const handleNameChange = (nextName: string) => {
     setNewName(nextName);
-    runInstantTextRecognition({
-      name: nextName,
-      fileName: uploadedFileName ?? undefined,
-      imageUrl: imageUrlInput,
-    });
+    const match = autoRecognizeEnabled && !isCategoryManual
+      ? recognizeProductFromInput({
+          name: nextName,
+          fileName: uploadedFileName ?? undefined,
+          imageUrl: imageUrlInput,
+        })
+      : null;
+    if (match) {
+      runInstantTextRecognition({
+        name: nextName,
+        fileName: uploadedFileName ?? undefined,
+        imageUrl: imageUrlInput,
+      });
+    } else {
+      applySmartSizesForText(nextName, newDesc, newCat);
+    }
   };
 
   const runAiRecognition = async (overrides?: {
@@ -381,6 +450,8 @@ export function SellerStudioView({
   };
 
   const handleToggleSizeOption = (sizeLabel: string) => {
+    setIsSizesManual(true);
+    setAutoSizeNotice(null);
     setSelectedSizes((prev) => {
       const exists = prev.includes(sizeLabel);
       let next: string[];
@@ -401,6 +472,8 @@ export function SellerStudioView({
   const handleAddCustomSize = () => {
     const clean = customSizeInput.trim().slice(0, 40);
     if (!clean) return;
+    setIsSizesManual(true);
+    setAutoSizeNotice(null);
     setSelectedSizes((prev) => {
       if (prev.some((s) => s.toLowerCase() === clean.toLowerCase()) || prev.length >= 10) {
         return prev;
@@ -412,6 +485,12 @@ export function SellerStudioView({
       return next;
     });
     setCustomSizeInput('');
+  };
+
+  const handleApplyAutoSizes = () => {
+    setIsSizesManual(false);
+    setIsUnitManual(false);
+    applySmartSizesForText(newName, newDesc, newCat, { force: true });
   };
 
   const handleResetAutoSku = () => {
@@ -439,23 +518,47 @@ export function SellerStudioView({
     );
   };
 
-  const processPhotoFile = async (file: File) => {
-    setPhotoError(null);
+  const processPhotoFiles = async (files: FileList | File[]) => {
+    const fileArr = Array.from(files);
+    if (fileArr.length === 0) return;
+
+    const remaining = MAX_PRODUCT_IMAGES - galleryItems.length;
+    if (remaining <= 0) {
+      setPhotoError(`Maximum ${MAX_PRODUCT_IMAGES} images allowed. Remove or replace an existing image first.`);
+      return;
+    }
+
+    const toProcess = fileArr.slice(0, remaining);
+    setPhotoError(
+      fileArr.length > remaining
+        ? `Added the first ${remaining} photo${remaining === 1 ? '' : 's'} (max ${MAX_PRODUCT_IMAGES} per product).`
+        : null
+    );
     setRecognitionError(null);
     setUploadingPhoto(true);
     try {
-      const compressed = await compressProductImageFile(file);
-      setUploadedPhotoUrl(compressed.dataUrl);
-      setUploadedFileName(file.name);
-      setUploadedPhotoMeta(`${file.name} · ${compressed.sizeKb} KB (${compressed.width}×${compressed.height})`);
-      setImageUrlInput('');
-      runInstantTextRecognition({ name: newName, fileName: file.name });
-      if (autoRecognizeEnabled) {
-        void runAiRecognition({
-          imageDataUrl: compressed.dataUrl,
+      const added: Array<{ id: string; url: string; meta: string; fileName?: string }> = [];
+      for (const file of toProcess) {
+        const compressed = await compressProductImageFile(file);
+        added.push({
+          id: `img-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+          url: compressed.dataUrl,
+          meta: `${compressed.sizeKb} KB · ${compressed.width}×${compressed.height}`,
           fileName: file.name,
-          name: newName,
         });
+      }
+      const hadNone = galleryItems.length === 0;
+      setGalleryItems((prev) => [...prev, ...added].slice(0, MAX_PRODUCT_IMAGES));
+      setImageUrlInput('');
+      if (hadNone && added[0]) {
+        runInstantTextRecognition({ name: newName, fileName: added[0].fileName });
+        if (autoRecognizeEnabled) {
+          void runAiRecognition({
+            imageDataUrl: added[0].url,
+            fileName: added[0].fileName,
+            name: newName,
+          });
+        }
       }
     } catch (err) {
       setPhotoError(err instanceof Error ? err.message : 'Unable to process image.');
@@ -464,10 +567,43 @@ export function SellerStudioView({
     }
   };
 
+  const handleReplacePhotoFile = async (file: File, targetIdx: number) => {
+    setPhotoError(null);
+    setUploadingPhoto(true);
+    try {
+      const compressed = await compressProductImageFile(file);
+      setGalleryItems((prev) =>
+        prev.map((item, idx) =>
+          idx === targetIdx
+            ? {
+                ...item,
+                url: compressed.dataUrl,
+                meta: `${compressed.sizeKb} KB · ${compressed.width}×${compressed.height}`,
+                fileName: file.name,
+              }
+            : item
+        )
+      );
+    } catch (err) {
+      setPhotoError(err instanceof Error ? err.message : 'Unable to replace image.');
+    } finally {
+      setUploadingPhoto(false);
+    }
+  };
+
   const handleFileChange = (e: ChangeEvent<HTMLInputElement>) => {
+    if (e.target.files && e.target.files.length > 0) {
+      void processPhotoFiles(e.target.files);
+    }
+    e.target.value = '';
+  };
+
+  const handleReplaceFileChange = (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (file) {
-      void processPhotoFile(file);
+    const targetIdx = replaceTargetIdxRef.current;
+    replaceTargetIdxRef.current = null;
+    if (file && targetIdx !== null) {
+      void handleReplacePhotoFile(file, targetIdx);
     }
     e.target.value = '';
   };
@@ -475,17 +611,52 @@ export function SellerStudioView({
   const handleDrop = (e: DragEvent<HTMLDivElement>) => {
     e.preventDefault();
     setDragActive(false);
-    const file = e.dataTransfer.files?.[0];
-    if (file) {
-      void processPhotoFile(file);
+    if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+      void processPhotoFiles(e.dataTransfer.files);
     }
   };
 
-  const clearUploadedPhoto = () => {
-    setUploadedPhotoUrl(null);
-    setUploadedFileName(null);
-    setUploadedPhotoMeta(null);
+  const handleAddImageUrl = () => {
+    const clean = imageUrlInput.trim();
+    if (!clean) return;
+    if (galleryItems.length >= MAX_PRODUCT_IMAGES) {
+      setPhotoError(`Maximum ${MAX_PRODUCT_IMAGES} images allowed per product.`);
+      return;
+    }
+    if (!isSafeImageUrl(clean)) {
+      setPhotoError('Enter a valid https:// image URL (JPG, PNG, or WebP).');
+      return;
+    }
     setPhotoError(null);
+    const hadNone = galleryItems.length === 0;
+    setGalleryItems((prev) =>
+      [
+        ...prev,
+        {
+          id: `url-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+          url: clean,
+          meta: 'External HTTPS URL',
+        },
+      ].slice(0, MAX_PRODUCT_IMAGES)
+    );
+    setImageUrlInput('');
+    if (hadNone) {
+      runInstantTextRecognition({ name: newName, imageUrl: clean });
+    }
+  };
+
+  const handleRemoveGalleryItem = (index: number) => {
+    setGalleryItems((prev) => prev.filter((_, idx) => idx !== index));
+    setPhotoError(null);
+  };
+
+  const handleMakeCoverImage = (index: number) => {
+    if (index <= 0) return;
+    setGalleryItems((prev) => {
+      if (index >= prev.length) return prev;
+      const chosen = prev[index];
+      return [chosen, ...prev.slice(0, index), ...prev.slice(index + 1)];
+    });
   };
 
   const startEdit = (product: Product) => {
@@ -583,10 +754,24 @@ export function SellerStudioView({
     const parsedOriginal =
       newOriginalPrice.trim() === '' ? undefined : Number(newOriginalPrice);
     const parsedStock = Math.round(Number(newStock));
-    const resolvedCustomImage = uploadedPhotoUrl || imageUrlInput.trim() || undefined;
+    const pendingUrl = imageUrlInput.trim();
+    const collectedUrls = [
+      ...galleryItems.map((g) => g.url),
+      ...(pendingUrl && galleryItems.length < MAX_PRODUCT_IMAGES ? [pendingUrl] : []),
+    ].slice(0, MAX_PRODUCT_IMAGES);
+    const resolvedCustomImage = collectedUrls[0] || undefined;
 
-    const resolvedPackOptions =
-      selectedSizes.length > 0 ? selectedSizes : [newUnit.trim() || 'Standard Pack'];
+    const cleanUnit = newUnit.trim();
+    const basePackOptions =
+      selectedSizes.length > 0 ? selectedSizes : [cleanUnit || 'Standard Pack'];
+    const resolvedPackOptions = cleanUnit
+      ? [
+          cleanUnit,
+          ...basePackOptions.filter(
+            (s) => s.toLowerCase().replace(/\s+/g, '') !== cleanUnit.toLowerCase().replace(/\s+/g, '')
+          ),
+        ].slice(0, 10)
+      : basePackOptions;
 
     const err = validateProductMutation({
       sku: newSku,
@@ -596,6 +781,7 @@ export function SellerStudioView({
       originalPrice: parsedOriginal,
       stock: parsedStock,
       imageUrl: resolvedCustomImage,
+      images: collectedUrls.length > 0 ? collectedUrls : undefined,
       packOptions: resolvedPackOptions,
     });
     if (err) {
@@ -611,6 +797,8 @@ export function SellerStudioView({
 
     setSaving(true);
     try {
+      const finalCover = resolvedCustomImage || DEPARTMENT_IMAGES[newCat];
+      const finalImages = collectedUrls.length > 0 ? collectedUrls : finalCover ? [finalCover] : undefined;
       const created: Product = {
         id: cleanSku.toLowerCase(),
         sku: cleanSku,
@@ -627,7 +815,8 @@ export function SellerStudioView({
         packOptions: resolvedPackOptions,
         isActive: true,
         nonReturnable: true,
-        image: resolvedCustomImage || DEPARTMENT_IMAGES[newCat],
+        image: finalCover,
+        images: finalImages,
       };
       await onAddProduct(created);
       const nextChart = getCategorySizeChart(newCat);
@@ -647,10 +836,11 @@ export function SellerStudioView({
       setSelectedSizes([...nextChart.defaultSelected]);
       setCustomSizeInput('');
       setIsUnitManual(false);
+      setIsSizesManual(false);
+      setAutoSizeNotice(null);
       setNewUnit(nextChart.defaultSelected[0] || 'Standard Pack');
-      setUploadedPhotoUrl(null);
-      setUploadedFileName(null);
-      setUploadedPhotoMeta(null);
+      setGalleryItems([]);
+      setEditingGalleryIdx(null);
       setImageUrlInput('');
       setPhotoError(null);
       setRecognitionBanner(null);
@@ -1235,11 +1425,19 @@ export function SellerStudioView({
                 </div>
               </div>
 
-              {/* Product Image Upload Dropzone */}
+              {/* Multi-Image Product Gallery Upload (1 to 5 images + inline Re-edit) */}
               <div>
-                <span className="block text-xs font-semibold text-[#181411] dark:text-[#F4EFE6]">
-                  Product Photo Upload
-                </span>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-[#181411] dark:text-[#F4EFE6]">
+                    Product Photos (1 to {MAX_PRODUCT_IMAGES})
+                  </span>
+                  <span
+                    data-testid="seller-gallery-count"
+                    className="font-mono text-[11px] font-semibold text-[#2F4F44] tabular-nums dark:text-[#6EC1A4]"
+                  >
+                    {galleryItems.length} / {MAX_PRODUCT_IMAGES} added
+                  </span>
+                </div>
 
                 <input
                   ref={fileInputRef}
@@ -1247,7 +1445,15 @@ export function SellerStudioView({
                   data-testid="seller-photo-input"
                   type="file"
                   accept="image/*"
+                  multiple
                   onChange={handleFileChange}
+                  className="sr-only"
+                />
+                <input
+                  ref={replaceInputRef}
+                  type="file"
+                  accept="image/*"
+                  onChange={handleReplaceFileChange}
                   className="sr-only"
                 />
 
@@ -1264,47 +1470,105 @@ export function SellerStudioView({
                       : 'border-[#CEC5B6] bg-[#FAF7F1] dark:border-[#342F2A] dark:bg-[#221F1C]'
                   }`}
                 >
-                  {previewImageSrc ? (
-                    <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
-                      <div className="aspect-[4/3] w-full max-w-[200px] shrink-0 overflow-hidden rounded-xl border border-[#DDD6CA] bg-white dark:border-[#342F2A] dark:bg-[#171513]">
-                        <img
-                          src={previewImageSrc}
-                          alt="Product upload preview"
-                          referrerPolicy="no-referrer"
-                          className="h-full w-full object-cover"
-                        />
-                      </div>
-                      <div className="min-w-0 flex-1 space-y-2">
-                        <p className="text-sm font-semibold text-[#181411] dark:text-[#F4EFE6]">
-                          Product image ready
-                        </p>
-                        {uploadedPhotoMeta && (
-                          <p className="truncate font-mono text-xs text-[#2F4F44] dark:text-[#6EC1A4]">
-                            {uploadedPhotoMeta}
-                          </p>
-                        )}
-                        <div className="flex flex-wrap items-center gap-2 pt-1">
+                  {galleryItems.length > 0 ? (
+                    <div className="space-y-3">
+                      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-5">
+                        {galleryItems.map((item, idx) => (
+                          <div
+                            key={item.id}
+                            data-testid={`gallery-slot-${idx}`}
+                            className="group relative flex flex-col overflow-hidden rounded-xl border border-[#DDD6CA] bg-white dark:border-[#342F2A] dark:bg-[#171513]"
+                          >
+                            <div className="relative aspect-[4/3] w-full overflow-hidden bg-[#EFE9DD] dark:bg-[#221F1C]">
+                              <img
+                                src={item.url}
+                                alt={`Product photo ${idx + 1}`}
+                                referrerPolicy="no-referrer"
+                                className="h-full w-full object-cover"
+                              />
+                              <span
+                                className={`absolute left-1.5 top-1.5 rounded-md px-1.5 py-0.5 font-mono text-[10px] font-bold ${
+                                  idx === 0
+                                    ? 'bg-[#181411] text-white dark:bg-[#F4EFE6] dark:text-[#181411]'
+                                    : 'bg-black/60 text-white'
+                                }`}
+                              >
+                                {idx === 0 ? 'Cover' : `#${idx + 1}`}
+                              </span>
+                            </div>
+                            <div className="flex flex-col gap-1 p-1.5">
+                              <span className="truncate font-mono text-[10px] text-[#615850] dark:text-[#A39A90]">
+                                {item.meta}
+                              </span>
+                              <div className="grid grid-cols-2 gap-1">
+                                <button
+                                  type="button"
+                                  data-testid={`gallery-reedit-btn-${idx}`}
+                                  onClick={() => setEditingGalleryIdx(idx)}
+                                  className="inline-flex h-7 items-center justify-center gap-1 rounded-md border border-[#CEC5B6] bg-[#FAF7F1] text-[10px] font-semibold text-[#181411] hover:border-[#181411] dark:border-[#3A3530] dark:bg-[#221F1C] dark:text-[#F4EFE6]"
+                                >
+                                  <SlidersHorizontal className="h-3 w-3" />
+                                  <span>Re-edit</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    replaceTargetIdxRef.current = idx;
+                                    replaceInputRef.current?.click();
+                                  }}
+                                  className="inline-flex h-7 items-center justify-center gap-1 rounded-md border border-[#CEC5B6] bg-white text-[10px] font-semibold text-[#181411] hover:border-[#181411] dark:border-[#3A3530] dark:bg-[#191715] dark:text-[#F4EFE6]"
+                                >
+                                  <Upload className="h-3 w-3" />
+                                  <span>Swap</span>
+                                </button>
+                              </div>
+                              <div className="flex items-center justify-between gap-1">
+                                {idx > 0 ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleMakeCoverImage(idx)}
+                                    className="inline-flex h-6 items-center gap-0.5 text-[10px] font-semibold text-[#2F4F44] hover:underline dark:text-[#6EC1A4]"
+                                  >
+                                    <Star className="h-2.5 w-2.5" />
+                                    <span>Cover</span>
+                                  </button>
+                                ) : (
+                                  <span className="text-[10px] text-[#615850] dark:text-[#A39A90]">
+                                    Main
+                                  </span>
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={() => handleRemoveGalleryItem(idx)}
+                                  aria-label={`Remove photo ${idx + 1}`}
+                                  className="inline-flex h-6 items-center gap-0.5 text-[10px] font-semibold text-[#C2412D] hover:underline dark:text-[#E86D57]"
+                                >
+                                  <X className="h-3 w-3" />
+                                  <span>Remove</span>
+                                </button>
+                              </div>
+                            </div>
+                          </div>
+                        ))}
+
+                        {galleryItems.length < MAX_PRODUCT_IMAGES && (
                           <button
                             type="button"
+                            disabled={uploadingPhoto}
                             onClick={() => fileInputRef.current?.click()}
-                            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#CEC5B6] bg-white px-3 text-xs font-semibold text-[#181411] hover:border-[#181411] dark:border-[#3A3530] dark:bg-[#191715] dark:text-[#F4EFE6]"
+                            className="flex min-h-[140px] flex-col items-center justify-center gap-1.5 rounded-xl border border-dashed border-[#CEC5B6] bg-white/70 p-3 text-center text-xs font-semibold text-[#181411] transition-colors hover:border-[#181411] hover:bg-white disabled:opacity-50 dark:border-[#3A3530] dark:bg-[#191715]/60 dark:text-[#F4EFE6] dark:hover:border-[#F4EFE6]"
                           >
-                            <Upload className="h-3.5 w-3.5" />
-                            <span>Replace Photo</span>
+                            <Plus className="h-5 w-5 text-[#C2412D] dark:text-[#E86D57]" />
+                            <span>{uploadingPhoto ? 'Adding...' : 'Add Photo'}</span>
+                            <span className="font-mono text-[10px] font-normal text-[#615850] dark:text-[#A39A90]">
+                              {MAX_PRODUCT_IMAGES - galleryItems.length} left
+                            </span>
                           </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              clearUploadedPhoto();
-                              setImageUrlInput('');
-                            }}
-                            className="inline-flex h-9 items-center gap-1 rounded-lg px-2.5 text-xs font-semibold text-[#C2412D] hover:bg-[#FDF2F0] dark:text-[#E86D57] dark:hover:bg-[#2B1B18]"
-                          >
-                            <X className="h-3.5 w-3.5" />
-                            <span>Remove</span>
-                          </button>
-                        </div>
+                        )}
                       </div>
+                      <p className="text-[11px] text-[#615850] dark:text-[#A39A90]">
+                        Upload 1 photo and click <strong>Re-edit</strong> → <strong>Save as New Slide</strong> to crop, zoom, or adjust up to {MAX_PRODUCT_IMAGES} swipeable gallery views.
+                      </p>
                     </div>
                   ) : (
                     <div className="flex flex-col items-center justify-center py-5 text-center">
@@ -1312,10 +1576,10 @@ export function SellerStudioView({
                         <ImagePlus className="h-5 w-5" />
                       </div>
                       <p className="mt-3 text-sm font-semibold text-[#181411] dark:text-[#F4EFE6]">
-                        {uploadingPhoto ? 'Optimizing photo...' : 'Upload product photo from device'}
+                        {uploadingPhoto ? 'Optimizing photos...' : 'Upload 1 to 5 product photos'}
                       </p>
-                      <p className="mt-1 text-xs text-[#615850] dark:text-[#A39A90]">
-                        Drag &amp; drop or choose a JPG, PNG, or WebP photo. Automatically optimized for fast loading.
+                      <p className="mt-1 max-w-md text-xs text-[#615850] dark:text-[#A39A90]">
+                        Start with 1 photo and re-edit it into 4–5 zoomed/cropped gallery slides, or upload multiple JPG, PNG, or WebP images at once.
                       </p>
                       <button
                         type="button"
@@ -1324,7 +1588,7 @@ export function SellerStudioView({
                         className="mt-4 inline-flex h-10 items-center gap-2 rounded-xl bg-[#181411] px-4 text-xs font-semibold text-white transition-colors hover:bg-[#C2412D] dark:bg-[#F4EFE6] dark:text-[#181411] dark:hover:bg-[#E05A43] dark:hover:text-white"
                       >
                         <Upload className="h-3.5 w-3.5" />
-                        <span>Choose Image File</span>
+                        <span>Choose Image File(s)</span>
                       </button>
                     </div>
                   )}
@@ -1336,31 +1600,40 @@ export function SellerStudioView({
                   </p>
                 )}
 
-                {!uploadedPhotoUrl && (
+                {galleryItems.length < MAX_PRODUCT_IMAGES && (
                   <div className="mt-2.5">
                     <label
                       htmlFor="new-image-url"
                       className="block text-[11px] font-medium text-[#615850] dark:text-[#A39A90]"
                     >
-                      Or paste an image URL (optional — otherwise uses category studio art)
+                      Or add an HTTPS image URL ({galleryItems.length}/{MAX_PRODUCT_IMAGES})
                     </label>
-                    <input
-                      id="new-image-url"
-                      type="url"
-                      maxLength={500}
-                      value={imageUrlInput}
-                      onChange={(e) => {
-                        const val = e.target.value;
-                        setImageUrlInput(val);
-                        runInstantTextRecognition({
-                          name: newName,
-                          fileName: uploadedFileName ?? undefined,
-                          imageUrl: val,
-                        });
-                      }}
-                      placeholder="https://example.com/product-photo.jpg"
-                      className="mt-1 h-10 w-full rounded-xl border border-[#CEC5B6] bg-white px-3 text-xs text-[#181411] dark:border-[#342F2A] dark:bg-[#221F1C] dark:text-[#F4EFE6]"
-                    />
+                    <div className="mt-1 flex items-center gap-2">
+                      <input
+                        id="new-image-url"
+                        type="url"
+                        maxLength={500}
+                        value={imageUrlInput}
+                        onChange={(e) => setImageUrlInput(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            handleAddImageUrl();
+                          }
+                        }}
+                        placeholder="https://example.com/product-photo.jpg"
+                        className="h-10 min-w-0 flex-1 rounded-xl border border-[#CEC5B6] bg-white px-3 text-xs text-[#181411] dark:border-[#342F2A] dark:bg-[#221F1C] dark:text-[#F4EFE6]"
+                      />
+                      <button
+                        type="button"
+                        onClick={handleAddImageUrl}
+                        disabled={!imageUrlInput.trim()}
+                        className="inline-flex h-10 shrink-0 items-center gap-1 rounded-xl border border-[#CEC5B6] bg-white px-3 text-xs font-semibold text-[#181411] hover:border-[#181411] disabled:opacity-50 dark:border-[#3A3530] dark:bg-[#221F1C] dark:text-[#F4EFE6]"
+                      >
+                        <Plus className="h-3.5 w-3.5" />
+                        <span>Add URL</span>
+                      </button>
+                    </div>
                   </div>
                 )}
               </div>
@@ -1419,13 +1692,22 @@ export function SellerStudioView({
                       {selectedDept.name} · {activeSizeChart.title}
                     </span>
                   </div>
-                  <div className="flex items-center gap-3">
+                  <div className="flex flex-wrap items-center gap-2.5">
                     <span
                       data-testid="selected-sizes-count"
                       className="font-mono text-[11px] font-semibold text-[#2F4F44] tabular-nums dark:text-[#6EC1A4]"
                     >
                       {selectedSizes.length} selected (max 10)
                     </span>
+                    <button
+                      type="button"
+                      data-testid="auto-size-button"
+                      onClick={handleApplyAutoSizes}
+                      className="inline-flex h-7 items-center gap-1 rounded-lg border border-[#2F4F44]/35 bg-[#2F4F44]/10 px-2 text-[11px] font-semibold text-[#2F4F44] transition-colors hover:bg-[#2F4F44] hover:text-white dark:border-[#6EC1A4]/40 dark:bg-[#6EC1A4]/15 dark:text-[#6EC1A4] dark:hover:bg-[#6EC1A4] dark:hover:text-[#181411]"
+                    >
+                      <Wand2 className="h-3 w-3" />
+                      <span>Auto Size / g / ml</span>
+                    </button>
                     <button
                       type="button"
                       onClick={() => setShowSizeGuide((prev) => !prev)}
@@ -1438,8 +1720,16 @@ export function SellerStudioView({
                 </div>
 
                 <p className="mt-1 text-[11px] text-[#615850] dark:text-[#A39A90]">
-                  Choose the size options customers can pick for this product. Options update automatically for each category.
+                  Sizes, grams, or ml update automatically from your product name, description, and category, and show first on the main product display.
                 </p>
+                {autoSizeNotice && (
+                  <p
+                    data-testid="auto-size-notice"
+                    className="mt-1 font-mono text-[11px] font-medium text-[#2F4F44] dark:text-[#6EC1A4]"
+                  >
+                    {autoSizeNotice}
+                  </p>
+                )}
 
                 {/* Selectable Preset Size Options */}
                 <div
@@ -1562,7 +1852,11 @@ export function SellerStudioView({
                   required
                   maxLength={500}
                   value={newDesc}
-                  onChange={(e) => setNewDesc(e.target.value)}
+                  onChange={(e) => {
+                    const nextDesc = e.target.value;
+                    setNewDesc(nextDesc);
+                    applySmartSizesForText(newName, nextDesc, newCat);
+                  }}
                   placeholder="Describe ingredients, specifications, and factory-sealed packaging..."
                   className="mt-1.5 w-full rounded-xl border border-[#CEC5B6] bg-white px-3 py-2.5 text-sm text-[#181411] dark:border-[#342F2A] dark:bg-[#221F1C] dark:text-[#F4EFE6]"
                 />
@@ -1661,7 +1955,7 @@ export function SellerStudioView({
                     </span>
                     {liveDiscount.hasDiscount && (
                       <>
-                        <span className="font-mono text-xs text-[#857A70] line-through tabular-nums">
+                        <span className="font-mono text-xs text-[#5C534B] dark:text-[#B8AFA4] line-through tabular-nums">
                           {formatInr(liveOriginalNum)}
                         </span>
                         <span className="font-mono text-xs font-bold text-[#2F4F44] dark:text-[#6EC1A4]">
@@ -1880,7 +2174,7 @@ export function SellerStudioView({
                               className={`text-xs font-semibold ${
                                 product.isActive
                                   ? 'text-[#2F4F44] dark:text-[#6EC1A4]'
-                                  : 'text-[#857A70]'
+                                  : 'text-[#5C534B] dark:text-[#B8AFA4]'
                               }`}
                             >
                               {product.isActive ? 'Live' : 'Hidden'}
@@ -1930,7 +2224,7 @@ export function SellerStudioView({
                                 const disc = calculateDiscount(product.originalPrice, product.price);
                                 return disc.hasDiscount && product.originalPrice ? (
                                   <>
-                                    <span className="text-[#857A70] line-through">
+                                    <span className="text-[#5C534B] dark:text-[#B8AFA4] line-through">
                                       {formatInr(product.originalPrice)}
                                     </span>
                                     <span className="font-semibold text-[#2F4F44] dark:text-[#6EC1A4]">
@@ -2097,7 +2391,7 @@ export function SellerStudioView({
                                       const disc = calculateDiscount(product.originalPrice, product.price);
                                       return disc.hasDiscount && product.originalPrice ? (
                                         <span className="text-[11px]">
-                                          <span className="text-[#857A70] line-through">
+                                          <span className="text-[#5C534B] dark:text-[#B8AFA4] line-through">
                                             {formatInr(product.originalPrice)}
                                           </span>{' '}
                                           <span className="font-semibold text-[#2F4F44] dark:text-[#6EC1A4]">
@@ -2130,7 +2424,7 @@ export function SellerStudioView({
                                   className={`font-semibold underline-offset-2 hover:underline ${
                                     product.isActive
                                       ? 'text-[#2F4F44] dark:text-[#6EC1A4]'
-                                      : 'text-[#857A70]'
+                                      : 'text-[#5C534B] dark:text-[#B8AFA4]'
                                   }`}
                                 >
                                   {product.isActive ? 'Live' : 'Hidden'}
@@ -2242,7 +2536,7 @@ export function SellerStudioView({
                           <span aria-hidden="true">·</span>
                           <span>{order.customerName}</span>
                           <span aria-hidden="true">·</span>
-                          <span>{order.paymentMethod === 'cod' ? 'COD' : 'Prepaid'}</span>
+                          <span>{order.paymentMethod === 'cod' ? 'COD' : 'Online at Doorstep'}</span>
                         </div>
                         <p className="mt-1 text-xs text-[#46403B] dark:text-[#C4BCB2]">
                           {order.shippingAddress}, {order.postalCode} · {order.customerPhone}
@@ -2367,6 +2661,41 @@ export function SellerStudioView({
           </button>
         </div>
       </nav>
+
+      {editingGalleryIdx !== null && galleryItems[editingGalleryIdx] && (
+        <ImageEditorModal
+          imageSrc={galleryItems[editingGalleryIdx].url}
+          imageIndex={editingGalleryIdx}
+          canDuplicateAsNew={galleryItems.length < MAX_PRODUCT_IMAGES}
+          onClose={() => setEditingGalleryIdx(null)}
+          onSaveReplace={(dataUrl, sizeKb, width, height) => {
+            const target = editingGalleryIdx;
+            setGalleryItems((prev) =>
+              prev.map((item, idx) =>
+                idx === target
+                  ? {
+                      ...item,
+                      url: dataUrl,
+                      meta: `${sizeKb} KB · ${width}×${height}`,
+                    }
+                  : item
+              )
+            );
+          }}
+          onSaveAsNew={(dataUrl, sizeKb, width, height) => {
+            setGalleryItems((prev) =>
+              [
+                ...prev,
+                {
+                  id: `edit-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+                  url: dataUrl,
+                  meta: `${sizeKb} KB · ${width}×${height}`,
+                },
+              ].slice(0, MAX_PRODUCT_IMAGES)
+            );
+          }}
+        />
+      )}
     </div>
   );
 }

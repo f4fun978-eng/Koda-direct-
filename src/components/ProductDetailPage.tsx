@@ -29,9 +29,11 @@ import {
   computePackPrice,
   estimateDeliveryByPincode,
   formatInr,
+  getProductGalleryImages,
   getRelatedProducts,
 } from '../utils/storeLogic';
 import { ProductShowroom3D } from './ProductShowroom3D';
+import { ProductSwipeGallery } from './ProductSwipeGallery';
 import { ProductVisual } from './ProductVisual';
 
 interface ProductDetailPageProps {
@@ -110,6 +112,7 @@ export function ProductDetailPage({
   const lineTotal = Math.round(unitPrice * quantity * 100) / 100;
   const outOfStock = product.stock <= 0;
   const relatedProducts = getRelatedProducts(allProducts, product, 4);
+  const galleryImages = getProductGalleryImages(product);
 
   const handleAdd = () => {
     if (outOfStock) return;
@@ -285,17 +288,15 @@ export function ProductDetailPage({
         {/* Left Column: Sticky Product Gallery + Desktop Dual CTA Bar */}
         <div className="lg:col-span-5 lg:sticky lg:top-24 lg:self-start">
           <div className="overflow-hidden rounded-2xl border border-[#DDD6CA] bg-[#FFFEFA] p-4 shadow-xs dark:border-[#2F2B26] dark:bg-[#191714]">
-            {/* Primary Media Stage */}
+            {/* Primary Media Stage: Pure Gesture Swipe Gallery (No Arrows / Buttons) */}
             {mediaMode === 'photo' ? (
-              <div className="overflow-hidden rounded-xl border border-[#EAE2D6] dark:border-[#2C2823]">
-                <ProductVisual
-                  name={product.name}
-                  sku={product.sku}
-                  categoryId={product.categoryId}
-                  image={product.image}
-                  unitLabel={selectedPack}
-                />
-              </div>
+              <ProductSwipeGallery
+                images={galleryImages}
+                productName={product.name}
+                sku={product.sku}
+                categoryId={product.categoryId}
+                unitLabel={selectedPack}
+              />
             ) : (
               <ProductShowroom3D
                 activeCategory={product.categoryId}
@@ -306,7 +307,7 @@ export function ProductDetailPage({
               />
             )}
 
-            {/* Thumbnail Switcher Strip (Photo + 3D Studio) */}
+            {/* Thumbnail Switcher Strip (Photos + 3D Studio) */}
             <div
               className="mt-3 grid grid-cols-2 gap-2.5"
               role="tablist"
@@ -324,10 +325,10 @@ export function ProductDetailPage({
                 }`}
               >
                 <span className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-[#DDD6CA] bg-[#EFE9DD] dark:border-[#342F2A] dark:bg-[#221F1B]">
-                  {product.image ? (
+                  {galleryImages[0] ? (
                     <img
-                      src={product.image}
-                      alt=""
+                      src={galleryImages[0]}
+                      alt={`${product.name} — ${dept.name}`}
                       referrerPolicy="no-referrer"
                       className="h-full w-full object-cover"
                     />
@@ -336,8 +337,12 @@ export function ProductDetailPage({
                   )}
                 </span>
                 <span className="min-w-0">
-                  <span className="block text-xs font-semibold">Product Photo</span>
-                  <span className="block truncate text-[11px] opacity-75">High-res view</span>
+                  <span className="block text-xs font-semibold">
+                    {galleryImages.length > 1 ? `Photos (${galleryImages.length})` : 'Product Photo'}
+                  </span>
+                  <span className="block truncate text-[11px] opacity-75">
+                    {galleryImages.length > 1 ? 'Swipe to explore' : 'High-res view'}
+                  </span>
                 </span>
               </button>
 
@@ -393,7 +398,7 @@ export function ProductDetailPage({
                 data-testid="pdp-buy-now-btn"
                 disabled={outOfStock}
                 onClick={handleDirectBuy}
-                className="inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-[var(--brand-primary)] px-4 text-sm font-bold text-white shadow-xs transition-colors hover:bg-[var(--brand-primary-hover)] disabled:cursor-not-allowed disabled:bg-[#C7BEB2] dark:disabled:bg-[#3A352F] dark:disabled:text-[#7F756B]"
+                className="inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-[var(--brand-primary)] px-4 text-sm font-bold text-white shadow-xs transition-colors hover:bg-[var(--brand-primary-hover)] disabled:cursor-not-allowed disabled:bg-[#C7BEB2] dark:disabled:bg-[#3A352F] dark:disabled:text-[#B8AFA4]"
               >
                 <Zap className="h-4 w-4 fill-current" />
                 <span>{outOfStock ? 'Out of Stock' : 'Buy Now'}</span>
@@ -442,7 +447,7 @@ export function ProductDetailPage({
                 </span>
                 {discount.hasDiscount && unitOriginalPrice && (
                   <>
-                    <span className="font-mono text-base text-[#857A70] line-through tabular-nums">
+                    <span className="font-mono text-base text-[#5C534B] line-through tabular-nums dark:text-[#B8AFA4]">
                       {formatInr(unitOriginalPrice)}
                     </span>
                     <span className="rounded-lg bg-[#2F4F44]/12 px-2 py-0.5 font-mono text-xs font-bold text-[#2F4F44] dark:bg-[#2F4F44]/35 dark:text-[#84D5B8]">
@@ -707,9 +712,9 @@ export function ProductDetailPage({
                       </p>
                       <p className="mt-0.5 text-[#615850] dark:text-[#ABA196]">
                         {freeShippingThreshold <= 0
-                          ? 'Free express shipping on all orders.'
-                          : `Free express shipping on orders ${formatInr(freeShippingThreshold)} and above.`}{' '}
-                        Enter your address once for instant repeat orders.
+                          ? 'Free standard shipping on all orders.'
+                          : `Free standard shipping on orders ${formatInr(freeShippingThreshold)} and above.`}{' '}
+                        Enter your address once for faster repeat checkout.
                       </p>
                     </>
                   )}
@@ -724,7 +729,7 @@ export function ProductDetailPage({
                       Cash on Delivery
                     </p>
                     <p className="mt-0.5 text-[11px] text-[#615850] dark:text-[#ABA196]">
-                      COD &amp; Online Prepaid
+                      COD &amp; Pay Online at Doorstep
                     </p>
                   </div>
                 </div>
@@ -854,7 +859,7 @@ export function ProductDetailPage({
                         </span>
                         {relDisc.hasDiscount && rel.originalPrice && (
                           <>
-                            <span className="font-mono text-[11px] text-[#857A70] line-through tabular-nums">
+                            <span className="font-mono text-[11px] text-[#5C534B] line-through tabular-nums dark:text-[#B8AFA4]">
                               {formatInr(rel.originalPrice)}
                             </span>
                             <span className="font-mono text-[11px] font-bold text-[#2F4F44] dark:text-[#6EC1A4]">

@@ -193,10 +193,10 @@ export function SellerToolkitPanel({
           </div>
           <div className="rounded-xl border border-[#EAE2D6] bg-[#FAF7F1] p-4 dark:border-[#2C2823] dark:bg-[#221F1B]">
             <p className="text-xs font-medium text-[#615850] dark:text-[#A39A90]">
-              Prepaid vs COD Split
+              Online at Doorstep vs COD Split
             </p>
             <p className="mt-1 font-mono text-xl font-bold text-[#181411] tabular-nums dark:text-[#F4EFE6]">
-              {analytics.prepaidOrderCount} / {analytics.codOrderCount}
+              {analytics.onlineDoorstepOrderCount} / {analytics.codOrderCount}
             </p>
           </div>
         </div>

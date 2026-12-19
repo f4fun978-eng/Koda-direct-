@@ -143,7 +143,11 @@ export function OrdersView({
                       <span aria-hidden="true">·</span>
                       <span>{new Date(order.createdAtIso).toLocaleDateString()}</span>
                       <span aria-hidden="true">·</span>
-                      <span>{order.paymentMethod === 'cod' ? 'Cash on Delivery' : 'Online Prepaid'}</span>
+                      <span>
+                        {order.paymentMethod === 'cod'
+                          ? 'Cash on Delivery'
+                          : 'Pay Online at Your Doorstep'}
+                      </span>
                       <span aria-hidden="true">·</span>
                       <span>{order.source === 'cloud' ? 'Cloud Synced' : 'Saved Locally'}</span>
                     </div>
@@ -188,7 +192,7 @@ export function OrdersView({
                             className={`mt-1.5 text-xs font-medium ${
                               reached
                                 ? 'text-[#181411] dark:text-[#F4EFE6]'
-                                : 'text-[#857A70] dark:text-[#6E665E]'
+                                : 'text-[#5C534B] dark:text-[#B8AFA4]'
                             }`}
                           >
                             {step.label}

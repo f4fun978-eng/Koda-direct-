@@ -230,15 +230,16 @@ test('seller role check requires verified seller email and saved address extract
   assert.equal(saved.postalCode, '560038');
 });
 
-test('checkout validation blocks empty fields and unaccepted non-returnable policy', () => {
+test('checkout validation blocks empty fields, unaccepted final-sale policy, and missing age consent', () => {
   const invalid = validateCheckoutInput({
     customerName: 'A',
     customerEmail: 'not-an-email',
     customerPhone: '123',
     shippingAddress: '12',
     postalCode: '1',
-    paymentMethod: 'prepaid',
+    paymentMethod: 'online_doorstep',
     acceptedFinalSale: false,
+    ageConsentAccepted: false,
   });
   assert.ok(invalid.customerName);
   assert.ok(invalid.customerEmail);
@@ -246,6 +247,7 @@ test('checkout validation blocks empty fields and unaccepted non-returnable poli
   assert.ok(invalid.shippingAddress);
   assert.ok(invalid.postalCode);
   assert.ok(invalid.acceptedFinalSale);
+  assert.ok(invalid.ageConsentAccepted);
 
   const valid = validateCheckoutInput({
     customerName: 'Maya Patel',
@@ -255,6 +257,7 @@ test('checkout validation blocks empty fields and unaccepted non-returnable poli
     postalCode: '94107',
     paymentMethod: 'cod',
     acceptedFinalSale: true,
+    ageConsentAccepted: true,
   });
   assert.deepEqual(valid, {});
 });
@@ -599,7 +602,7 @@ test('free commerce toolkit: PIN code estimator, WhatsApp share, XSS-safe invoic
   // Indian PIN code delivery estimator
   const metro = estimateDeliveryByPincode('560038', 650, 499, 49);
   assert.equal(metro.valid, true);
-  assert.ok(metro.regionLabel.includes('Metro Express'));
+  assert.ok(metro.regionLabel.includes('Metro Delivery'));
   assert.equal(metro.codAvailable, true);
   assert.equal(metro.freeShippingEligible, true);
 
@@ -676,11 +679,11 @@ test('free commerce toolkit: PIN code estimator, WhatsApp share, XSS-safe invoic
     ],
     [
       sampleOrder,
-      { ...sampleOrder, id: 'ord-2', paymentMethod: 'prepaid', total: 499 },
+      { ...sampleOrder, id: 'ord-2', paymentMethod: 'online_doorstep', total: 499 },
       { ...sampleOrder, id: 'ord-3', status: 'cancelled', total: 999 },
     ]
   );
-  assert.equal(analytics.prepaidOrderCount, 1);
+  assert.equal(analytics.onlineDoorstepOrderCount, 1);
   assert.equal(analytics.codOrderCount, 1);
   assert.equal(analytics.averageOrderValue, 310);
   assert.equal(analytics.lowStockProducts.length, 1);
@@ -752,6 +755,102 @@ test('dynamic catalog popularity filter, category/pack search, and 10-category s
   assert.equal(pantryByDeptTerm[0].categoryId, 'food-beverages');
 });
 
+test('getProductGalleryImages returns deduplicated safe gallery capped at MAX_PRODUCT_IMAGES', async () => {
+  const { MAX_PRODUCT_IMAGES, getProductGalleryImages } = await import('./storeLogic');
+  assert.equal(MAX_PRODUCT_IMAGES, 5);
 
+  const baseProduct = {
+    image: 'https://example.com/cover.jpg',
+    images: [
+      'https://example.com/cover.jpg',
+      'https://example.com/angle-2.jpg',
+      '   ',
+      'https://example.com/angle-3.jpg',
+      'https://example.com/angle-4.jpg',
+      'https://example.com/angle-5.jpg',
+      'https://example.com/angle-6.jpg',
+    ],
+  };
+  assert.deepEqual(getProductGalleryImages(baseProduct), [
+    'https://example.com/cover.jpg',
+    'https://example.com/angle-2.jpg',
+    'https://example.com/angle-3.jpg',
+    'https://example.com/angle-4.jpg',
+    'https://example.com/angle-5.jpg',
+  ]);
 
+  // Prepends primary image when absent from images array
+  assert.deepEqual(
+    getProductGalleryImages({
+      image: 'https://example.com/main.jpg',
+      images: ['https://example.com/side.jpg'],
+    }),
+    ['https://example.com/main.jpg', 'https://example.com/side.jpg']
+  );
 
+  // Falls back to single image or empty array
+  assert.deepEqual(getProductGalleryImages({ image: 'https://example.com/solo.jpg' }), [
+    'https://example.com/solo.jpg',
+  ]);
+  assert.deepEqual(getProductGalleryImages({ image: '' }), []);
+});
+
+test('validateProductMutation enforces 1..5 safe, size-bounded gallery images', () => {
+  const basePayload = {
+    sku: 'KD-GLR-001',
+    name: 'Gallery Lamp',
+    description: 'Studio desk lamp with adjustable arm and five angles.',
+    price: 49,
+    stock: 10,
+  };
+
+  // Valid 1..5 safe HTTPS + JPEG data URL
+  const dataImg = 'data:image/jpeg;base64,/9j/4AAQSkZJRg==';
+  assert.equal(
+    validateProductMutation({
+      ...basePayload,
+      imageUrl: 'https://example.com/1.jpg',
+      images: [
+        'https://example.com/1.jpg',
+        'https://example.com/2.jpg',
+        'https://example.com/3.jpg',
+        'https://example.com/4.jpg',
+        dataImg,
+      ],
+    }),
+    null
+  );
+
+  // Rejects more than 5 images
+  assert.match(
+    validateProductMutation({
+      ...basePayload,
+      images: [
+        'https://example.com/1.jpg',
+        'https://example.com/2.jpg',
+        'https://example.com/3.jpg',
+        'https://example.com/4.jpg',
+        'https://example.com/5.jpg',
+        'https://example.com/6.jpg',
+      ],
+    }) ?? '',
+    /5/
+  );
+
+  // Rejects unsafe javascript: URL
+  assert.ok(
+    validateProductMutation({
+      ...basePayload,
+      images: ['https://example.com/1.jpg', 'javascript:alert(1)'],
+    }) !== null
+  );
+
+  // Rejects oversized image string (> 120000 chars)
+  const oversized = `data:image/jpeg;base64,${'A'.repeat(120001)}`;
+  assert.ok(
+    validateProductMutation({
+      ...basePayload,
+      images: [oversized],
+    }) !== null
+  );
+});

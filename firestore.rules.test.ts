@@ -49,5 +49,16 @@ test('hardened payload guards: strict HTTPS/raster image URLs, path traversal bl
   assert.ok(rulesContent.includes('function isValidStoreSettings(data)'), 'StoreSettings validation helper missing');
   assert.ok(rulesContent.includes('isValidId(settingId)'), 'Path variable hardening missing on storeSettings');
   assert.ok(rulesContent.includes('^#[0-9A-Fa-f]{6}$'), 'Strict hex color validation missing on storeSettings');
+  assert.ok(rulesContent.includes('function isValidProductImages(list)'), 'Product images gallery validation helper missing');
+  assert.ok(rulesContent.includes('list.size() <= 5'), 'Product images array must be strictly bounded to 5');
+  assert.ok(rulesContent.includes('isSafeImage(list[4])'), 'All 5 product image slots must be validated with isSafeImage');
+  assert.ok(
+    rulesContent.includes("data.paymentMethod in ['online_doorstep', 'cod']"),
+    'Order paymentMethod must allow online_doorstep and cod only'
+  );
+  assert.ok(!rulesContent.includes("'prepaid'"), 'prepaid payment method must be removed from Firestore rules');
+  assert.ok(
+    /match \/orders\/\{orderId\}[\s\S]*?allow create:\s*if\s*isSignedIn\(\)/.test(rulesContent),
+    'Order creation must require signed-in authentication'
+  );
 });
-
